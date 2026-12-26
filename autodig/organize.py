@@ -1,4 +1,4 @@
-"""받은 파일 검증 → 이름 정리 → 장르 폴더로 이동."""
+"""받은 파일 검증 → 이름 정리 → 라이브러리 폴더로 이동."""
 from __future__ import annotations
 
 import os
@@ -7,40 +7,12 @@ import shutil
 import time
 from pathlib import Path
 
-from rapidfuzz import fuzz, process
+from rapidfuzz import fuzz
 
 from .scoring import normalize, split_path
 
 AUDIO_EXT = {".mp3", ".flac", ".wav", ".aiff", ".aif", ".m4a"}
 _BAD = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
-
-
-# ---------- 장르 폴더 ----------
-def genre_folders(root: Path) -> list[str]:
-    """root 아래 모든 하위 폴더의 상대 경로 (예: 'ELECTRONIC/Techno')."""
-    out = []
-    for dirpath, dirnames, _ in os.walk(root):
-        for d in dirnames:
-            rel = Path(dirpath, d).relative_to(root).as_posix()
-            out.append(rel)
-    return sorted(out)
-
-
-def resolve_genre(genre: str, root: Path, aliases: dict[str, str]) -> Path:
-    key = genre.strip().lower()
-    if key in {k.lower(): v for k, v in aliases.items()}:
-        rel = {k.lower(): v for k, v in aliases.items()}[key]
-        return root / rel
-    folders = genre_folders(root)
-    exact = [f for f in folders if f.lower() == key or f.lower().split("/")[-1] == key]
-    if exact:
-        return root / exact[0]
-    # 마지막 폴더 이름 기준 퍼지 매칭
-    names = {f: f.split("/")[-1] for f in folders}
-    hit = process.extractOne(key, names, scorer=fuzz.partial_ratio)
-    if hit and hit[1] >= 80:
-        return root / hit[2]
-    raise ValueError(f"장르 '{genre}' 에 맞는 폴더가 없습니다. `autodig genres` 로 목록 확인.")
 
 
 # ---------- 받은 파일 찾기 ----------
@@ -131,9 +103,9 @@ def trash(path: Path) -> None:
     send2trash(str(path))
 
 
-def move_to_library(src: Path, genre_dir: Path, query: str) -> Path:
-    genre_dir.mkdir(parents=True, exist_ok=True)
-    dest = unique_path(genre_dir / clean_name(src, query))
+def move_to_library(src: Path, folder: Path, query: str) -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    dest = unique_path(folder / clean_name(src, query))
     shutil.move(str(src), dest)
     now = time.time()
     os.utime(dest, (now, now))  # 시간순 정렬에서 맨 뒤로

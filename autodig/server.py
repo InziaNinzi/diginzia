@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import organize, pipeline, rekordbox_xml
+from . import pipeline, rekordbox_xml
 from .slskd_client import Slskd, SlskdError
 from .upnp import LEASE_SEC, PortMapper, UpnpError
 
@@ -73,8 +73,8 @@ class Manager:
             time.sleep(3)
 
     # ----- jobs -----
-    def add(self, query: str, genre: str) -> pipeline.Job:
-        job = pipeline.Job(query=query.strip(), genre=genre)
+    def add(self, query: str) -> pipeline.Job:
+        job = pipeline.Job(query=query.strip())
         with self.lock:
             self.jobs[job.id] = job
         self.q.put(job.id)
@@ -143,15 +143,6 @@ class Manager:
             if dest:
                 self.rebuild_xml()
 
-    def moved(self, old: str, new: str, genre: str):
-        """장르를 옮긴 곡의 카드도 새 위치를 가리키게 한다."""
-        with self.lock:
-            for j in self.jobs.values():
-                if j.dest and Path(j.dest) == Path(old):
-                    j.dest, j.genre = new, genre
-                elif j.replaces and Path(j.replaces) == Path(old):
-                    j.replaces, j.genre = new, genre
-
     def rebuild_xml(self):
         with self.xml_lock:
             n = rekordbox_xml.build(Path(self.cfg["library"]["root"]), Path(self.cfg["library"]["rekordbox_xml"]),
@@ -162,10 +153,6 @@ class Manager:
         with self.lock:
             jobs = [j.to_dict() for j in sorted(self.jobs.values(), key=lambda j: j.created, reverse=True)]
         return {"slskd": self.slskd_state, "jobs": jobs, "xml": self.xml_info}
-
-    def genres(self) -> dict:
-        root = Path(self.cfg["library"]["root"])
-        return {"folders": organize.genre_folders(root), "aliases": self.cfg.get("genres", {})}
 
     def library(self, limit: int = 200) -> list[dict]:
         out = []
@@ -224,8 +211,6 @@ def make_handler(mgr: Manager):
                     return self._file(WEB / "index.html")
                 if u.path == "/api/state":
                     return self._json(mgr.state())
-                if u.path == "/api/genres":
-                    return self._json(mgr.genres())
                 if u.path == "/api/library":
                     return self._json(mgr.library())
                 if u.path == "/audio":
@@ -243,14 +228,10 @@ def make_handler(mgr: Manager):
             try:
                 b = self._body()
                 if u.path == "/api/jobs":
-                    genre = b.get("genre") or ""
-                    if not genre:
-                        raise ValueError("장르를 골라주세요.")
-                    organize.resolve_genre(genre, Path(mgr.cfg["library"]["root"]), mgr.cfg.get("genres", {}))
                     queries = [q.strip() for q in b.get("queries", []) if q.strip()]
                     if not queries:
                         raise ValueError("곡 이름을 입력해주세요.")
-                    return self._json({"jobs": [mgr.add(q, genre).id for q in queries]})
+                    return self._json({"jobs": [mgr.add(q).id for q in queries]})
                 if len(parts) == 4 and parts[:2] == ["api", "jobs"]:
                     jid, action = parts[2], parts[3]
                     if action == "pick":
@@ -271,12 +252,6 @@ def make_handler(mgr: Manager):
                     p = _in_library(mgr.cfg, b.get("path", ""))
                     subprocess.Popen(f'explorer /select,"{p}"')
                     return self._json({"ok": True})
-                if u.path == "/api/move":
-                    _in_library(mgr.cfg, b.get("path", ""))
-                    dest = pipeline.move_genre(mgr.cfg, b["path"], b["genre"])
-                    mgr.moved(b["path"], dest, b["genre"])
-                    mgr.rebuild_xml()
-                    return self._json({"dest": dest})
                 if u.path == "/api/xml":
                     mgr.rebuild_xml()
                     return self._json(mgr.xml_info)

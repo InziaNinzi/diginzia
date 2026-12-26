@@ -1,11 +1,10 @@
-"""한 곡 처리 엔진: 검색 → 후보 선택 → 다운로드 → 검증 → 장르 폴더 이동 → 기록.
+"""한 곡 처리 엔진: 검색 → 후보 선택 → 다운로드 → 검증 → 이번 달 폴더로 이동 → 기록.
 
 CLI 와 웹 UI 가 같이 쓴다. 사람이 골라야 할 때는 ask(job) 콜백으로 묻는다.
 """
 from __future__ import annotations
 
 import json
-import shutil
 import threading
 import time
 import uuid
@@ -31,7 +30,6 @@ FINISHED = ("done", "failed", "skipped", "cancelled")
 @dataclass
 class Job:
     query: str
-    genre: str
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
     state: str = "queued"
     message: str = ""
@@ -54,7 +52,7 @@ class Job:
 
     def to_dict(self) -> dict:
         return {
-            "id": self.id, "query": self.query, "genre": self.genre, "state": self.state,
+            "id": self.id, "query": self.query, "state": self.state,
             "label": STATE_LABEL.get(self.state, self.state), "message": self.message,
             "progress": round(self.progress, 1), "created": self.created, "dest": self.dest,
             "chosen": self.chosen, "replaces": self.replaces, "cancelling": self.cancel.is_set(), "log": self.log[-6:],
@@ -94,27 +92,13 @@ def _edit_history(change: Callable[[list[dict]], list[dict]]):
         HISTORY.write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in entries), encoding="utf-8")
 
 
-def move_genre(cfg: dict, path: str, genre: str) -> str:
-    """받은 곡을 다른 장르 폴더로 옮기고 기록도 갱신."""
-    root = Path(cfg["library"]["root"]).resolve()
-    src = Path(path).resolve()
-    if root not in src.parents or not src.exists():
-        raise ValueError("라이브러리 밖의 파일이거나 없는 파일입니다.")
-    target_dir = organize.resolve_genre(genre, root, cfg.get("genres", {}))
-    if src.parent == target_dir.resolve():
-        return str(src)
-    target_dir.mkdir(parents=True, exist_ok=True)
-    dest = organize.unique_path(target_dir / src.name)
-    shutil.move(str(src), dest)
-
-    def change(entries):
-        for e in entries:
-            if Path(e.get("dest", "")).resolve() == src:
-                e["dest"], e["genre"] = str(dest), genre
-        return entries
-
-    _edit_history(change)
-    return str(dest)
+def save_dir(lib_root: Path, replaces: str | None = None) -> Path:
+    """새 곡은 이번 달 폴더(26.12). 바꾸는 곡은 Rekordbox 연결이 유지되게 원래 폴더."""
+    if replaces:
+        folder = Path(replaces).resolve().parent
+        if lib_root.resolve() in folder.parents:
+            return folder
+    return lib_root / time.strftime("%y.%m")
 
 
 def _drop_replaced(job: Job, lib_root: Path, dest: Path) -> Path:
@@ -143,11 +127,6 @@ def run_job(job: Job, cfg: dict, api: Slskd, ask: Callable[[Job], int | None],
             notify: Callable[[Job], None] = lambda j: None) -> str | None:
     m, sl = cfg["match"], cfg["slskd"]
     lib_root = Path(cfg["library"]["root"])
-    try:
-        genre_dir = organize.resolve_genre(job.genre, lib_root, cfg.get("genres", {}))
-    except ValueError as e:
-        job.set("failed", str(e), notify)
-        return None
 
     try:
         if not job.ranked:
@@ -233,10 +212,10 @@ def run_job(job: Job, cfg: dict, api: Slskd, ask: Callable[[Job], int | None],
                 job.log.append("✗ 검증 실패: " + "; ".join(problems))
                 src.unlink(missing_ok=True)
                 continue
-            dest = organize.move_to_library(src, genre_dir, job.query)
+            dest = organize.move_to_library(src, save_dir(lib_root, job.replaces), job.query)
             if job.replaces:
                 dest = _drop_replaced(job, lib_root, dest)
-            append_history({"time": time.strftime("%Y-%m-%d %H:%M:%S"), "query": job.query, "genre": job.genre,
+            append_history({"time": time.strftime("%Y-%m-%d %H:%M:%S"), "query": job.query,
                             "user": c.username, "remote": c.filename, "score": round(c.score, 1),
                             "dest": str(dest)})
             job.dest = str(dest)

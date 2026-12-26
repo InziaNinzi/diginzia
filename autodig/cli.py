@@ -1,4 +1,4 @@
-"""autodig — Soulseek(slskd) 검색 → 최적 후보 선택 → 다운로드 → 검증 → 장르 폴더 정리 → rekordbox.xml."""
+"""autodig — Soulseek(slskd) 검색 → 최적 후보 선택 → 다운로드 → 검증 → 월별 폴더 정리 → rekordbox.xml."""
 from __future__ import annotations
 
 import argparse
@@ -9,7 +9,7 @@ import time
 import tomllib
 from pathlib import Path
 
-from . import organize, pipeline, rekordbox_xml, scoring
+from . import pipeline, rekordbox_xml, scoring
 from .pipeline import HISTORY, HOME
 from .slskd_client import Slskd, SlskdError
 from .upnp import PortMapper, UpnpError
@@ -34,8 +34,8 @@ def show_table(ranked: list[scoring.Candidate], n: int = 5):
         print(f"       └ {c.username}")
 
 
-def get_one(cfg: dict, api: Slskd, query: str, genre: str, auto: bool) -> str | None:
-    print(f"\n🔎 {query}   →  {genre}")
+def get_one(cfg: dict, api: Slskd, query: str, auto: bool) -> str | None:
+    print(f"\n🔎 {query}")
     last = {"state": None}
 
     def notify(job: pipeline.Job):
@@ -59,7 +59,7 @@ def get_one(cfg: dict, api: Slskd, query: str, genre: str, auto: bool) -> str | 
             return None
         return int(ans) - 1 if ans.isdigit() and 1 <= int(ans) <= len(job.ranked) else 0
 
-    job = pipeline.Job(query=query, genre=genre)
+    job = pipeline.Job(query=query)
     dest = pipeline.run_job(job, cfg, api, ask, notify)
     for line in job.log:
         if line.startswith("✗"):
@@ -75,17 +75,14 @@ def write_xml(cfg: dict):
     print(f"\n📀 rekordbox.xml 갱신 ({n}곡): {out}")
 
 
-def parse_batch(path: Path) -> list[tuple[str, str]]:
+def parse_batch(path: Path) -> list[str]:
+    """한 줄에 한 곡. 예전 '장르 | 곡' 형식이면 곡만 쓴다."""
     jobs = []
     for line in path.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
             continue
-        if "|" not in line:
-            print(f"  형식 오류(장르 | 곡) 무시: {line}")
-            continue
-        g, q = line.split("|", 1)
-        jobs.append((g.strip(), q.strip()))
+        jobs.append(line.split("|", 1)[-1].strip())
     return jobs
 
 
@@ -96,12 +93,10 @@ def main(argv=None):
     sub = p.add_subparsers(dest="cmd", required=True)
     g = sub.add_parser("get", help="곡 하나 받기")
     g.add_argument("query")
-    g.add_argument("-g", "--genre", required=True)
     g.add_argument("--auto", action="store_true", help="확신 없으면 묻지 않고 건너뜀")
-    b = sub.add_parser("batch", help="'장르 | 곡' 줄 목록 파일 일괄 처리")
+    b = sub.add_parser("batch", help="한 줄에 한 곡씩 적은 파일 일괄 처리")
     b.add_argument("file", type=Path)
     b.add_argument("--auto", action="store_true")
-    sub.add_parser("genres", help="장르 폴더 목록")
     sub.add_parser("xml", help="rekordbox.xml 다시 만들기")
     sub.add_parser("check", help="slskd 연결 확인")
     u = sub.add_parser("ui", help="웹 화면 열기 (slskd 도 자동 실행)")
@@ -115,13 +110,6 @@ def main(argv=None):
         serve(cfg, a.port, open_browser=not a.no_browser)
         return
 
-    if a.cmd == "genres":
-        root = Path(cfg["library"]["root"])
-        for f in organize.genre_folders(root):
-            print(" ", f)
-        if cfg.get("genres"):
-            print("\n별칭:", ", ".join(f"{k}→{v}" for k, v in cfg["genres"].items()))
-        return
     if a.cmd == "xml":
         write_xml(cfg)
         return
@@ -140,13 +128,13 @@ def main(argv=None):
         if not port.existed:  # 화면이 열어 둔 포트는 닫지 않는다
             atexit.register(port.close)
         if a.cmd == "get":
-            got = get_one(cfg, api, a.query, a.genre, a.auto)
+            got = get_one(cfg, api, a.query, a.auto)
         else:
             jobs = parse_batch(a.file)
             ok, fail = [], []
-            for genre, q in jobs:
+            for q in jobs:
                 try:
-                    (ok if get_one(cfg, api, q, genre, a.auto) else fail).append(q)
+                    (ok if get_one(cfg, api, q, a.auto) else fail).append(q)
                 except ValueError as e:
                     print("  ✗", e)
                     fail.append(q)

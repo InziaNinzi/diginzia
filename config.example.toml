@@ -20,15 +20,3 @@ max_attempts = 3              # 다운로드 실패 시 다음 후보로 넘어�
 [library]
 root = "C:/Users/kimhy/Music/Music"
 rekordbox_xml = "C:/Users/kimhy/Music/Music/autodig_rekordbox.xml"
-
-# 짧은 별칭 → 폴더 (선택). 없으면 폴더 이름에 퍼지 매칭.
-[genres]
-techno = "ELECTRONIC/Techno"
-house = "ELECTRONIC/House Disco Moombathon Bigroom"
-dnb = "ELECTRONIC/Breakbeat garage jungle DnB"
-bass = "ELECTRONIC/Bass Dupstep Trap"
-hardstyle = "ELECTRONIC/Hardstyle"
-hiphop = "HIP HOP"
-khiphop = "HIP HOP K"
-kpop = "KPOP"
-pop = "POP"

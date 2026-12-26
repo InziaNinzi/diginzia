@@ -3,9 +3,9 @@ from pathlib import Path
 
 import pytest
 
-from autodig import organize, pipeline, scoring
+from autodig import organize, pipeline, scoring, slskd_client
 from autodig.server import Manager
-from autodig.slskd_client import Cancelled, Slskd, SlskdError
+from autodig.slskd_client import Cancelled, Slskd, SlskdBusy, SlskdError
 
 
 def cand(user, name="Artist - Song.mp3"):
@@ -37,7 +37,7 @@ class FakeApi:
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     lib = tmp_path / "lib"
-    (lib / "Techno").mkdir(parents=True)
+    (lib / "25.07").mkdir(parents=True)
     monkeypatch.setattr(pipeline, "HISTORY", tmp_path / "history.jsonl")
     monkeypatch.setattr(organize, "verify", lambda *a: [])
     trashed = []
@@ -49,24 +49,24 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(organize, "trash", fake_trash)
     cfg = {"slskd": {"downloads_dir": str(tmp_path / "dl"), "url": "http://127.0.0.1:9", "api_key": "x"},
            "match": {"extensions": ["mp3"], "min_bitrate": 320, "auto_threshold": 80, "max_attempts": 3},
-           "library": {"root": str(lib), "rekordbox_xml": str(tmp_path / "rb.xml")}, "genres": {}}
+           "library": {"root": str(lib), "rekordbox_xml": str(tmp_path / "rb.xml")}}
     return cfg, tmp_path / "dl", lib, trashed
 
 
 def make_job(**kw):
-    return pipeline.Job(query="Artist - Song", genre="Techno", ranked=[cand("a"), cand("b"), cand("c")], **kw)
+    return pipeline.Job(query="Artist - Song", ranked=[cand("a"), cand("b"), cand("c")], **kw)
 
 
 def test_download_and_fallback(env):
     cfg, dl, lib, trashed = env
     api = FakeApi(dl, fail=["a"])
     job = make_job()
-    assert pipeline.run_job(job, cfg, api, lambda j: None) == str(lib / "Techno" / "Artist - Song.mp3")
+    assert pipeline.run_job(job, cfg, api, lambda j: None) == str(lib / time.strftime("%y.%m") / "Artist - Song.mp3")
     assert api.calls == ["a", "b"] and job.state == "done" and not trashed
 
 
 def replace_job(lib, chosen):
-    old = lib / "Techno" / "Artist - Song.mp3"
+    old = lib / "25.07" / "Artist - Song.mp3"
     old.write_bytes(b"old")
     pipeline.append_history({"query": "Artist - Song", "dest": str(old)})
     return old, make_job(replaces=str(old), chosen=chosen, tried={0})
@@ -78,7 +78,7 @@ def test_replace_trashes_old_and_keeps_name(env):
     assert pipeline.run_job(job, cfg, FakeApi(dl), lambda j: None) == str(old)
     assert trashed == [("Artist - Song.mp3", b"old")] and old.read_bytes() == b"b"
     assert [e["dest"] for e in pipeline.read_history()] == [str(old)]
-    assert len(list((lib / "Techno").iterdir())) == 1
+    assert len(list((lib / "25.07").iterdir())) == 1
 
 
 def test_failed_replace_keeps_old_and_tries_only_chosen(env):
@@ -187,3 +187,31 @@ def test_timeout_and_cancel_stop_transfer():
     with pytest.raises(Cancelled):
         api.download("u", "f", 1, 5, cancel=ev)
     assert api.deleted == ["new"]
+
+
+class FakeSearch(Slskd):
+    """처음엔 다른 검색 때문에 거절하고, 멈추라고 할 때까지 끝나지 않으며, 끝나야 결과를 저장하는 slskd."""
+
+    def __init__(self):
+        self.busy, self.ended, self.deleted = 2, False, False
+
+    def _req(self, method, path, **kw):
+        if method == "POST" and self.busy:
+            self.busy -= 1
+            raise SlskdBusy("429")
+        if method == "PUT":
+            self.ended = True
+        elif method == "DELETE":
+            assert self.ended  # 저장 전에 지우면 결과가 사라진다
+            self.deleted = True
+        elif path.endswith("/responses"):
+            return [{"username": "u"}] if self.ended else []
+        elif method == "GET":
+            return {"endedAt": "t" if self.ended else None}
+
+
+def test_long_search_is_stopped_before_reading(monkeypatch):
+    monkeypatch.setattr(slskd_client, "_pause", lambda sec, cancel: None)
+    api = FakeSearch()
+    assert api.search("Artist Song", -10) == [{"username": "u"}]  # 제한 시간이 바로 지나게
+    assert api.deleted

@@ -12,6 +12,10 @@ class SlskdError(RuntimeError):
     pass
 
 
+class SlskdBusy(SlskdError):
+    """slskd 가 다른 요청을 처리 중 (429)."""
+
+
 class Cancelled(Exception):
     """사용자가 작업을 취소함."""
 
@@ -39,6 +43,8 @@ class Slskd:
             raise SlskdError(f"slskd 응답 없음: {method} {path}") from e
         if r.status_code == 401:
             raise SlskdError("API 키가 맞지 않습니다 (config.toml 과 slskd.yml 확인).")
+        if r.status_code == 429:
+            raise SlskdBusy(f"slskd 가 다른 검색을 처리 중입니다: {method} {path}")
         if r.status_code >= 400:
             raise SlskdError(f"{method} {path} → {r.status_code}: {r.text[:200]}")
         return r.json() if r.content else None
@@ -50,26 +56,44 @@ class Slskd:
 
     def search(self, text: str, timeout_sec: int = 15, cancel: threading.Event | None = None) -> list[dict]:
         sid = str(uuid.uuid4())
-        self._req("POST", "/searches", json={
+        body = {
             "id": sid,
             "searchText": text,
             "searchTimeout": timeout_sec * 1000,
             "responseLimit": 200,
             "fileLimit": 5000,
             "filterResponses": True,
-        })
-        deadline = time.time() + timeout_sec + 10
-        try:
-            while time.time() < deadline:
-                st = self._req("GET", f"/searches/{sid}")
-                if st.get("isComplete"):
-                    break
-                _pause(1, cancel)
-        except Cancelled:
+        }
+        give_up = time.time() + 120
+        while True:  # slskd 는 검색 시작 요청을 한 번에 하나만 받는다
             try:
-                self._req("PUT", f"/searches/{sid}")  # 검색 중단
+                self._req("POST", "/searches", json=body)
+                break
+            except SlskdBusy:
+                if time.time() > give_up:
+                    raise
+                _pause(0.5, cancel)
+        def stop():
+            try:
+                self._req("PUT", f"/searches/{sid}")
             except SlskdError:
                 pass
+
+        # slskd 의 제한 시간은 응답이 올 때마다 늘어난다. 너무 길어지면 멈추고,
+        # 결과는 끝난 뒤에야 저장되므로 endedAt 이 찍힐 때까지 기다렸다가 읽는다.
+        stop_at = time.time() + timeout_sec + 10
+        give_up = stop_at + 15
+        stopped = False
+        try:
+            while time.time() < give_up:
+                if self._req("GET", f"/searches/{sid}").get("endedAt"):
+                    break
+                if not stopped and time.time() > stop_at:
+                    stop()
+                    stopped = True
+                _pause(1, cancel)
+        except Cancelled:
+            stop()
             raise
         responses = self._req("GET", f"/searches/{sid}/responses") or []
         try:

@@ -5,7 +5,7 @@ from xml.etree import ElementTree as ET
 
 import pytest
 
-from autodig import organize, rekordbox_xml, scoring
+from autodig import cli, organize, rekordbox_xml, scoring
 
 
 def resp(user, files, free=True, queue=0, speed=2_000_000):
@@ -73,17 +73,9 @@ def test_normalize_strips_track_numbers():
 
 @pytest.fixture
 def lib(tmp_path):
-    for rel in ["ELECTRONIC/Techno", "ELECTRONIC/House Disco Moombathon Bigroom", "HIP HOP", "KPOP"]:
+    for rel in ["26.11", "26.12"]:
         (tmp_path / rel).mkdir(parents=True)
     return tmp_path
-
-
-def test_resolve_genre(lib):
-    assert organize.resolve_genre("techno", lib, {}) == lib / "ELECTRONIC/Techno"
-    assert organize.resolve_genre("house", lib, {}) == lib / "ELECTRONIC/House Disco Moombathon Bigroom"
-    assert organize.resolve_genre("hiphop", lib, {"hiphop": "HIP HOP"}) == lib / "HIP HOP"
-    with pytest.raises(ValueError):
-        organize.resolve_genre("classical", lib, {})
 
 
 def test_move_and_xml(lib, tmp_path):
@@ -91,14 +83,14 @@ def test_move_and_xml(lib, tmp_path):
     dl.mkdir(parents=True)
     src = dl / "01 - Reform (IT) - Sick Bounce.mp3"
     src.write_bytes(b"\x00" * 2000)  # 태그 없음 → 쿼리로 이름
-    old = lib / "ELECTRONIC/Techno/Old Track.mp3"
+    old = lib / "26.12/Old Track.mp3"
     old.write_bytes(b"\x00" * 100)
     os.utime(old, (time.time() - 1000,) * 2)
 
     assert organize.verify(src, "Reform (IT) - Sick Bounce", 380, 320) == ["오디오 파일로 읽을 수 없음 (손상/가짜 파일)"]
     found = organize.find_downloaded(tmp_path / "_dl", r"@@x\Reform (IT)\01 - Reform (IT) - Sick Bounce.mp3", time.time())
     assert found == src
-    dest = organize.move_to_library(src, lib / "ELECTRONIC/Techno", "Reform (IT) - Sick Bounce")
+    dest = organize.move_to_library(src, lib / "26.12", "Reform (IT) - Sick Bounce")
     assert dest.name == "Reform (IT) - Sick Bounce.mp3"
     assert not dl.exists()  # 빈 폴더 정리
 
@@ -106,9 +98,15 @@ def test_move_and_xml(lib, tmp_path):
     n = rekordbox_xml.build(lib, out)
     assert n == 2
     root = ET.parse(out).getroot()
-    techno = next(nd for nd in root.iter("NODE") if nd.get("Name") == "Techno")
-    keys = [t.get("Key") for t in techno.findall("TRACK")]
+    month = next(nd for nd in root.iter("NODE") if nd.get("Name") == "26.12")
+    keys = [t.get("Key") for t in month.findall("TRACK")]
     coll = {t.get("TrackID"): t.get("Name") for t in root.find("COLLECTION")}
     assert [coll[k] for k in keys] == ["Old Track", "Reform (IT) - Sick Bounce"]  # 시간순
     loc = root.find("COLLECTION/TRACK").get("Location")
     assert loc.startswith("file://localhost/") and "%20" in loc
+
+
+def test_batch_one_song_per_line(tmp_path):
+    f = tmp_path / "wants.txt"
+    f.write_text("# 메모\nReform - Sick Bounce\n\ntechno | Artist - Song\n", encoding="utf-8")
+    assert cli.parse_batch(f) == ["Reform - Sick Bounce", "Artist - Song"]
