@@ -1,0 +1,32 @@
+# config.toml 로 복사해서 사용하세요.
+
+[slskd]
+url = "http://127.0.0.1:5030"
+# slskd.yml 의 web.authentication.api_keys.autodig.key 와 같은 값
+api_key = "PUT-YOUR-API-KEY-HERE"
+# slskd 가 완료된 파일을 저장하는 폴더 (slskd.yml 의 directories.downloads)
+downloads_dir = "C:/Users/kimhy/slsk-autodig/slskd-data/downloads"
+search_timeout_sec = 15
+download_timeout_sec = 300
+
+[match]
+extensions = ["mp3"]          # flac 도 받으려면 ["mp3", "flac"]
+min_bitrate = 320
+auto_threshold = 80           # 이 점수 이상이면 묻지 않고 자동 선택
+max_attempts = 3              # 다운로드 실패 시 다음 후보로 넘어가는 횟수
+
+[library]
+root = "C:/Users/kimhy/Music/Music"
+rekordbox_xml = "C:/Users/kimhy/Music/Music/autodig_rekordbox.xml"
+
+# 짧은 별칭 → 폴더 (선택). 없으면 폴더 이름에 퍼지 매칭.
+[genres]
+techno = "ELECTRONIC/Techno"
+house = "ELECTRONIC/House Disco Moombathon Bigroom"
+dnb = "ELECTRONIC/Breakbeat garage jungle DnB"
+bass = "ELECTRONIC/Bass Dupstep Trap"
+hardstyle = "ELECTRONIC/Hardstyle"
+hiphop = "HIP HOP"
+khiphop = "HIP HOP K"
+kpop = "KPOP"
+pop = "POP"

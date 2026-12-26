@@ -1,0 +1,21 @@
+# autodig
+
+Soulseek(slskd)에서 곡을 찾아 받고, 장르 폴더에 정리하고, rekordbox.xml을 만드는 개인용 Windows 도구. 다른 프로젝트와 관련 없는 독립 프로젝트다.
+
+- 현황과 할 일: `ROADMAP.md` (기능을 끝내면 갱신). 사용법: `README.md`. 최초 명세: `PROMPT.md`.
+- 테스트: `.\.venv\Scripts\python -m pytest -q`
+- 화면 실행: `.\autodig-ui.cmd` → http://127.0.0.1:5031 (slskd는 5030)
+
+## 구조
+- `autodig/pipeline.py`: 한 곡 처리 엔진. CLI와 웹이 함께 쓰므로 다운로드 로직은 여기에만 둔다.
+- `autodig/scoring.py`: 검색어 정리, 후보 점수
+- `autodig/organize.py`: 파일 검사, 이름 정리, 이동
+- `autodig/rekordbox_xml.py`: XML 생성
+- `autodig/slskd_client.py`: slskd REST API
+- `autodig/server.py`, `autodig/web/index.html`: 로컬 웹 화면
+
+## 주의
+- `config.toml`과 `slskd-data/`에는 API 키와 Soulseek 비밀번호가 있다. 커밋하거나 출력하지 않는다.
+- `C:\Users\kimhy\Music\Music`은 실제 음악 라이브러리다. 테스트는 임시 폴더에서 한다.
+- Soulseek는 처음 보는 아이디로 로그인하면 계정을 새로 만든다. 예시 계정으로 slskd를 켜지 않는다.
+- slskd 설정의 폴더 경로는 `C:\...` 형식이어야 한다. `C:/...`는 다운로드가 실패한다.

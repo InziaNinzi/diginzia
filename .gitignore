@@ -1,0 +1,7 @@
+.venv/
+config.toml
+slskd/
+slskd-data/
+history.jsonl
+__pycache__/
+.pytest_cache/
