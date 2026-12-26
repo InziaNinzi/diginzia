@@ -6,6 +6,8 @@ soulseek:
   password: ""
 web:
   port: 5030
+  https:
+    disabled: true   # slskd HTTPS defaults to 5031, the autodig page port
   authentication:
     disabled: false
     api_keys:
