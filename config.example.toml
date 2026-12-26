@@ -7,6 +7,8 @@ api_key = "PUT-YOUR-API-KEY-HERE"
 # slskd 가 완료된 파일을 저장하는 폴더 (slskd.yml 의 directories.downloads)
 downloads_dir = "C:/Users/kimhy/slsk-autodig/slskd-data/downloads"
 search_timeout_sec = 15
+# slskd 가 다른 사용자의 연결을 받는 포트. 켜져 있는 동안 공유기에 UPnP 로 연다.
+listen_port = 50300
 download_timeout_sec = 300
 
 [match]

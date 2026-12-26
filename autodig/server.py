@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, urlparse
 
 from . import organize, pipeline, rekordbox_xml
 from .slskd_client import Slskd, SlskdError
+from .upnp import LEASE_SEC, PortMapper, UpnpError
 
 WEB = Path(__file__).resolve().parent / "web"
 SLSKD_EXE = pipeline.HOME / "slskd" / "slskd.exe"
@@ -30,6 +31,9 @@ class Manager:
         self.xml_lock = threading.Lock()
         self.xml_info = {"time": None, "count": None, "path": cfg["library"]["rekordbox_xml"]}
         self.slskd_state: dict = {"ok": False, "message": "확인 중"}
+        self.port = PortMapper(cfg["slskd"].get("listen_port", 50300))
+        self.port_error: str | None = None
+        self.port_next = 0.0
         for _ in range(workers):
             threading.Thread(target=self._worker, daemon=True).start()
         threading.Thread(target=self._watch_slskd, daemon=True).start()
@@ -38,13 +42,26 @@ class Manager:
         return Slskd(self.cfg["slskd"]["url"], self.cfg["slskd"]["api_key"])
 
     # ----- slskd -----
+    def _keep_port_open(self):
+        if time.time() < self.port_next:
+            return
+        try:
+            self.port.open()
+            self.port_error = None
+            self.port_next = time.time() + LEASE_SEC / 3
+        except UpnpError as e:
+            self.port_error = str(e)
+            self.port_next = time.time() + 120
+
     def _watch_slskd(self):
         started = False
         while True:
             try:
                 srv = self.api().server_state().get("server") or {}
                 ok = bool(srv.get("isLoggedIn"))
-                self.slskd_state = {"ok": ok, "message": "Soulseek 접속됨" if ok else
+                if ok:
+                    self._keep_port_open()
+                self.slskd_state = {"ok": ok, "warn": self.port_error, "message": "Soulseek 접속됨" if ok else
                                     ("로그인 중…" if srv.get("isConnecting") or srv.get("isLoggingIn") else "Soulseek 미접속 (계정 확인)")}
             except SlskdError:
                 self.slskd_state = {"ok": False, "message": "slskd 꺼짐"}
@@ -300,6 +317,27 @@ def make_handler(mgr: Manager):
     return H
 
 
+_console_handler = None  # 가비지 컬렉션 방지
+
+
+def _on_console_close(fn):
+    """창의 X 로 닫을 때도 fn 을 실행한다 (Windows)."""
+    global _console_handler
+    import ctypes
+
+    if not hasattr(ctypes, "WinDLL"):
+        return
+
+    @ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_uint)
+    def handler(event):
+        if event >= 2:  # 창 닫기, 로그오프, 종료 (Ctrl+C 는 위에서 처리)
+            fn()
+        return 0
+
+    _console_handler = handler
+    ctypes.WinDLL("kernel32").SetConsoleCtrlHandler(handler, 1)
+
+
 def serve(cfg: dict, port: int = 5031, open_browser: bool = True):
     mgr = Manager(cfg)
     httpd = ThreadingHTTPServer(("127.0.0.1", port), make_handler(mgr))
@@ -307,7 +345,10 @@ def serve(cfg: dict, port: int = 5031, open_browser: bool = True):
     print(f"autodig 화면: {url}  (끄려면 이 창을 닫거나 Ctrl+C)")
     if open_browser:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
+    _on_console_close(mgr.port.close)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        mgr.port.close()

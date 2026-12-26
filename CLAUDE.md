@@ -12,6 +12,7 @@ Soulseek(slskd)에서 곡을 찾아 받고, 장르 폴더에 정리하고, rekor
 - `autodig/organize.py`: 파일 검사, 이름 정리, 이동
 - `autodig/rekordbox_xml.py`: XML 생성
 - `autodig/slskd_client.py`: slskd REST API
+- `autodig/upnp.py`: 공유기에 slskd 수신 포트 열기 (1시간 임대, 켜져 있는 동안 갱신)
 - `autodig/server.py`, `autodig/web/index.html`: 로컬 웹 화면
 
 ## 주의

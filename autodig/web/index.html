@@ -282,7 +282,8 @@ async function poll() {
   let s;
   try { s = await api("/api/state"); } catch { $("#stext").textContent = "autodig 서버 꺼짐"; $("#sdot").className = "dot bad"; return; }
   $("#sdot").className = "dot " + (s.slskd.ok ? "ok" : "bad");
-  $("#stext").textContent = s.slskd.message;
+  $("#stext").textContent = s.slskd.message + (s.slskd.ok && s.slskd.warn ? " · 포트 막힘" : "");
+  $("#stext").title = s.slskd.warn ? `검색 결과가 적게 나올 수 있어요: ${s.slskd.warn}` : "";
   $("#xmlinfo").textContent = s.xml.time ? `rekordbox.xml ${s.xml.count}곡 · ${s.xml.time}` : "rekordbox.xml";
   const active = s.jobs.filter(j => !["done", "failed", "skipped", "cancelled"].includes(j.state)).length;
   $("#jobn").textContent = s.jobs.length ? `${active}개 진행 / ${s.jobs.length}` : "";

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import atexit
 import json
 import sys
 import time
@@ -11,6 +12,7 @@ from pathlib import Path
 from . import organize, pipeline, rekordbox_xml, scoring
 from .pipeline import HISTORY, HOME
 from .slskd_client import Slskd, SlskdError
+from .upnp import PortMapper, UpnpError
 
 
 def load_config(path: Path) -> dict:
@@ -130,6 +132,13 @@ def main(argv=None):
             st = api.server_state()
             print("slskd 연결 OK:", json.dumps(st, ensure_ascii=False))
             return
+        port = PortMapper(cfg["slskd"].get("listen_port", 50300))
+        try:
+            port.open()
+        except UpnpError as e:
+            print(f"⚠ 공유기 포트를 열지 못해 검색 결과가 적을 수 있음: {e}")
+        if not port.existed:  # 화면이 열어 둔 포트는 닫지 않는다
+            atexit.register(port.close)
         if a.cmd == "get":
             got = get_one(cfg, api, a.query, a.genre, a.auto)
         else:
