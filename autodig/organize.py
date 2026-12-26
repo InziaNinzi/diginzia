@@ -124,6 +124,13 @@ def unique_path(dest: Path) -> Path:
         i += 1
 
 
+def trash(path: Path) -> None:
+    """완전 삭제 대신 휴지통으로."""
+    from send2trash import send2trash
+
+    send2trash(str(path))
+
+
 def move_to_library(src: Path, genre_dir: Path, query: str) -> Path:
     genre_dir.mkdir(parents=True, exist_ok=True)
     dest = unique_path(genre_dir / clean_name(src, query))

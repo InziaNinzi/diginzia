@@ -1,6 +1,7 @@
 """slskd REST API (v0) 최소 클라이언트."""
 from __future__ import annotations
 
+import threading
 import time
 import uuid
 
@@ -9,6 +10,18 @@ import requests
 
 class SlskdError(RuntimeError):
     pass
+
+
+class Cancelled(Exception):
+    """사용자가 작업을 취소함."""
+
+
+def _pause(sec: float, cancel: threading.Event | None):
+    """sec 만큼 쉬되 취소되면 바로 Cancelled."""
+    if cancel is None:
+        time.sleep(sec)
+    elif cancel.wait(sec):
+        raise Cancelled()
 
 
 class Slskd:
@@ -22,6 +35,8 @@ class Slskd:
             r = self.s.request(method, self.base + path, timeout=30, **kw)
         except requests.ConnectionError as e:
             raise SlskdError("slskd 에 연결할 수 없습니다. slskd 가 실행 중인지 확인하세요.") from e
+        except requests.RequestException as e:
+            raise SlskdError(f"slskd 응답 없음: {method} {path}") from e
         if r.status_code == 401:
             raise SlskdError("API 키가 맞지 않습니다 (config.toml 과 slskd.yml 확인).")
         if r.status_code >= 400:
@@ -33,7 +48,7 @@ class Slskd:
         app = self._req("GET", "/application") or {}
         return {"version": app.get("version", {}).get("current"), "server": app.get("server")}
 
-    def search(self, text: str, timeout_sec: int = 15) -> list[dict]:
+    def search(self, text: str, timeout_sec: int = 15, cancel: threading.Event | None = None) -> list[dict]:
         sid = str(uuid.uuid4())
         self._req("POST", "/searches", json={
             "id": sid,
@@ -44,11 +59,18 @@ class Slskd:
             "filterResponses": True,
         })
         deadline = time.time() + timeout_sec + 10
-        while time.time() < deadline:
-            st = self._req("GET", f"/searches/{sid}")
-            if st.get("isComplete"):
-                break
-            time.sleep(1)
+        try:
+            while time.time() < deadline:
+                st = self._req("GET", f"/searches/{sid}")
+                if st.get("isComplete"):
+                    break
+                _pause(1, cancel)
+        except Cancelled:
+            try:
+                self._req("PUT", f"/searches/{sid}")  # 검색 중단
+            except SlskdError:
+                pass
+            raise
         responses = self._req("GET", f"/searches/{sid}/responses") or []
         try:
             self._req("DELETE", f"/searches/{sid}")
@@ -56,32 +78,67 @@ class Slskd:
             pass
         return responses
 
-    def enqueue(self, username: str, filename: str, size: int) -> None:
-        self._req("POST", f"/transfers/downloads/{requests.utils.quote(username, safe='')}",
-                  json=[{"filename": filename, "size": size}])
+    # ---------- 전송 ----------
+    @staticmethod
+    def _user_path(username: str) -> str:
+        return f"/transfers/downloads/{requests.utils.quote(username, safe='')}"
 
-    def transfer(self, username: str, filename: str) -> dict | None:
-        data = self._req("GET", f"/transfers/downloads/{requests.utils.quote(username, safe='')}")
-        for d in (data or {}).get("directories", []):
-            for f in d.get("files", []):
-                if f.get("filename") == filename:
-                    return f
-        return None
+    def _transfers(self, username: str, filename: str) -> list[dict]:
+        try:
+            data = self._req("GET", self._user_path(username))
+        except SlskdError as e:
+            if "→ 404" in str(e):  # 이 유저에게 받은 적이 없음
+                return []
+            raise
+        return [f for d in (data or {}).get("directories", []) for f in d.get("files", [])
+                if f.get("filename") == filename]
 
-    def wait_download(self, username: str, filename: str, timeout_sec: int, on_progress=None) -> dict:
-        """완료되면 transfer dict 반환, 실패면 SlskdError."""
-        deadline = time.time() + timeout_sec
-        last = None
-        while time.time() < deadline:
-            t = self.transfer(username, filename)
-            if t:
-                last = t
-                state = t.get("state", "")
-                if on_progress:
-                    on_progress(t)
-                if state.startswith("Completed"):
-                    if "Succeeded" in state:
-                        return t
-                    raise SlskdError(f"다운로드 실패: {state}")
-            time.sleep(2)
-        raise SlskdError(f"다운로드 시간 초과 (상태: {last.get('state') if last else '없음'})")
+    def cancel_download(self, username: str, transfer_id: str, wait_sec: float = 10) -> bool:
+        """전송을 멈춘다. 실제로 끝난 상태가 되면 True."""
+        path = f"{self._user_path(username)}/{transfer_id}"
+        deadline = time.time() + wait_sec
+        try:
+            self._req("DELETE", path)
+            while time.time() < deadline:
+                if (self._req("GET", path) or {}).get("state", "").startswith("Completed"):
+                    return True
+                time.sleep(0.5)
+        except SlskdError as e:
+            return "→ 404" in str(e)
+        return False
+
+    def download(self, username: str, filename: str, size: int, timeout_sec: int,
+                 on_progress=None, cancel: threading.Event | None = None) -> dict:
+        """받기를 요청하고 끝날 때까지 기다린다. 실패·시간 초과·취소면 전송도 멈춘다."""
+        # 같은 파일의 예전 기록을 이번 결과로 읽지 않도록 이미 있던 id 는 무시
+        old = {t.get("id") for t in self._transfers(username, filename)}
+        current: dict | None = None
+        finished = False
+        try:
+            self._req("POST", self._user_path(username), json=[{"filename": filename, "size": size}])
+            deadline = time.time() + timeout_sec
+            while time.time() < deadline:
+                new = [t for t in self._transfers(username, filename) if t.get("id") not in old]
+                if new:
+                    current = new[-1]
+                    state = current.get("state", "")
+                    if on_progress:
+                        on_progress(current)
+                    if state.startswith("Completed"):
+                        finished = True
+                        if "Succeeded" in state:
+                            return current
+                        raise SlskdError(f"다운로드 실패: {state}")
+                _pause(1, cancel)
+            raise SlskdError(f"다운로드 시간 초과 (상태: {current.get('state') if current else '없음'})")
+        finally:
+            if not finished:
+                self._stop_new(username, filename, old)
+
+    def _stop_new(self, username: str, filename: str, old: set):
+        try:
+            for t in self._transfers(username, filename):
+                if t.get("id") not in old and not t.get("state", "").startswith("Completed"):
+                    self.cancel_download(username, t["id"])
+        except SlskdError:
+            pass

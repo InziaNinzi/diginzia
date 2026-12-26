@@ -66,6 +66,9 @@ class Manager:
     def _ask(self, job: pipeline.Job):
         box: queue.Queue = queue.Queue()
         self.picks[job.id] = box
+        if job.cancel.is_set():  # 창이 뜨는 순간 취소된 경우
+            self.picks.pop(job.id, None)
+            return None
         return box.get()
 
     def pick(self, job_id: str, index):
@@ -76,16 +79,32 @@ class Manager:
 
     def retry(self, job_id: str, index=None):
         job = self.jobs[job_id]
-        if job.state not in ("failed", "skipped", "done"):
-            raise ValueError("진행 중인 작업입니다.")
-        job.chosen = index
-        job.dest = None
-        job.set("queued", "다시 시도 대기")
+        with self.lock:
+            if job.state not in pipeline.FINISHED:
+                raise ValueError("진행 중인 작업입니다.")
+            job.cancel.clear()
+            job.chosen = index
+            job.progress = 0
+            if job.dest:
+                job.replaces, job.dest = job.dest, None
+            job.set("queued", "다시 시도 대기")
         self.q.put(job.id)
 
+    def cancel(self, job_id: str):
+        job = self.jobs[job_id]
+        with self.lock:
+            if job.state in pipeline.FINISHED:
+                return
+            job.cancel.set()
+            if job.state == "queued":  # 아직 시작 전이면 바로 끝낸다
+                job.set("cancelled", "취소했어요.")
+        box = self.picks.pop(job_id, None)
+        if box:
+            box.put(None)
+
     def remove(self, job_id: str):
-        if job_id in self.picks:
-            self.pick(job_id, None)
+        if job_id in self.jobs:
+            self.cancel(job_id)  # 목록에서만 사라지고 계속 받는 일이 없게
         with self.lock:
             self.jobs.pop(job_id, None)
 
@@ -95,6 +114,10 @@ class Manager:
             job = self.jobs.get(job_id)
             if not job:
                 continue
+            with self.lock:  # 취소됐거나 다른 워커가 이미 맡은 작업은 건너뜀
+                if job.state != "queued":
+                    continue
+                job.state = "searching"
             try:
                 dest = pipeline.run_job(job, self.cfg, self.api(), self._ask)
             except Exception as e:  # 작업 하나가 서버 전체를 죽이지 않게
@@ -102,6 +125,15 @@ class Manager:
                 dest = None
             if dest:
                 self.rebuild_xml()
+
+    def moved(self, old: str, new: str, genre: str):
+        """장르를 옮긴 곡의 카드도 새 위치를 가리키게 한다."""
+        with self.lock:
+            for j in self.jobs.values():
+                if j.dest and Path(j.dest) == Path(old):
+                    j.dest, j.genre = new, genre
+                elif j.replaces and Path(j.replaces) == Path(old):
+                    j.replaces, j.genre = new, genre
 
     def rebuild_xml(self):
         with self.xml_lock:
@@ -208,12 +240,14 @@ def make_handler(mgr: Manager):
                         mgr.pick(jid, b.get("index"))
                     elif action == "retry":
                         mgr.retry(jid, b.get("index"))
+                    elif action == "cancel":
+                        mgr.cancel(jid)
                     elif action == "remove":
                         mgr.remove(jid)
                     return self._json({"ok": True})
                 if u.path == "/api/clear":
                     for j in list(mgr.jobs.values()):
-                        if j.state in ("done", "failed", "skipped"):
+                        if j.state in pipeline.FINISHED:
                             mgr.remove(j.id)
                     return self._json({"ok": True})
                 if u.path == "/api/reveal":
@@ -223,6 +257,7 @@ def make_handler(mgr: Manager):
                 if u.path == "/api/move":
                     _in_library(mgr.cfg, b.get("path", ""))
                     dest = pipeline.move_genre(mgr.cfg, b["path"], b["genre"])
+                    mgr.moved(b["path"], dest, b["genre"])
                     mgr.rebuild_xml()
                     return self._json({"dest": dest})
                 if u.path == "/api/xml":

@@ -31,6 +31,11 @@ def test_filters_low_bitrate():
     assert all(c.bitrate == 320 for c in ranked())
 
 
+def test_filename_extension_wins():
+    r = [resp("x", [(r"@@x\Reform - Sick Bounce.flac", 25_000_000, 849, 380)])]  # extension 은 "mp3"
+    assert scoring.rank("Reform - Sick Bounce", scoring.candidates_from_responses(r), ["mp3"], 320) == []
+
+
 def test_original_beats_remix():
     r = ranked()
     assert r[0].username in {"a", "d", "e"}

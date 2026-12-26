@@ -76,7 +76,9 @@ def candidates_from_responses(responses: list[dict]) -> list[Candidate]:
             if f.get("isLocked"):
                 continue
             name = f.get("filename", "")
-            ext = (f.get("extension") or name.rsplit(".", 1)[-1]).lower().lstrip(".")
+            # 상대가 알려주는 extension 은 틀릴 때가 있어 (.flac 을 mp3 라고) 파일 이름을 먼저 본다
+            m = re.search(r"\.(\w{2,5})$", name)
+            ext = (m.group(1) if m else f.get("extension") or "").lower().lstrip(".")
             out.append(Candidate(
                 username=r.get("username", ""),
                 filename=name,

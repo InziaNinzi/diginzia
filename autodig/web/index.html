@@ -74,7 +74,7 @@
   .job-q { font-weight: 600; font-size: 15px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tag { font-size: 11px; color: var(--dim); background: var(--panel2); border-radius: 6px; padding: 2px 8px; white-space: nowrap; }
   .badge { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 6px; white-space: nowrap; }
-  .b-queued, .b-skipped { background: #ffffff10; color: var(--dim); }
+  .b-queued, .b-skipped, .b-cancelled { background: #ffffff10; color: var(--dim); }
   .b-searching, .b-verifying { background: #6aa9ff22; color: var(--info); }
   .b-downloading { background: #ff5a3622; color: var(--accent2); }
   .b-choosing { background: #ffc14d22; color: var(--warn); }
@@ -256,17 +256,19 @@ function jobHTML(j) {
   if (j.state === "choosing") actions = `<button class="btn" data-act="skip" data-job="${j.id}">건너뛰기</button>`;
   if (j.state === "done") actions = `<button class="btn" data-act="play" data-path="${esc(j.dest)}">▶ 들어보기</button>
       <button class="btn" data-act="reveal" data-path="${esc(j.dest)}">폴더 열기</button>
-      <button class="btn" data-act="toggle" data-job="${j.id}">${openCands.has(j.id) ? "후보 접기" : "다른 파일로 바꾸기"}</button>`;
-  if (["failed", "skipped"].includes(j.state)) actions = j.candidates.length
+      <button class="btn" data-act="toggle" data-job="${j.id}">${openCands.has(j.id) ? "후보 접기" : "다른 파일로 바꾸기"}</button>` + (openCands.has(j.id) ? `<span class="msg" style="margin:0;align-self:center">새 파일을 받으면 지금 파일은 휴지통으로 갑니다</span>` : "");
+  if (["failed", "skipped", "cancelled"].includes(j.state)) actions = j.candidates.length
       ? `<button class="btn" data-act="toggle" data-job="${j.id}">${openCands.has(j.id) ? "후보 접기" : "다른 후보 고르기"}</button>`
       : `<button class="btn" data-act="again" data-job="${j.id}" data-q="${esc(j.query)}">다시 검색</button>`;
+  if (["queued", "searching", "downloading"].includes(j.state))
+    actions = `<button class="btn" data-act="cancel" data-job="${j.id}" ${j.cancelling ? "disabled" : ""}>${j.cancelling ? "취소하는 중…" : "취소"}</button>`;
   const errs = j.log.filter(l => l.startsWith("✗"));
   return `<div class="job ${j.state}">
     <div class="job-top">
       <div class="job-q" title="${esc(j.query)}">${esc(j.query)}</div>
       <span class="tag">${esc(g)}</span>
       <span class="badge b-${j.state}">${esc(j.label)}${j.state === "downloading" ? " " + Math.round(j.progress) + "%" : ""}</span>
-      <button class="x" data-act="remove" data-job="${j.id}" title="목록에서 지우기">×</button>
+      <button class="x" data-act="remove" data-job="${j.id}" title="목록에서 지우기 (받는 중이면 취소)">×</button>
     </div>
     ${j.message ? `<div class="msg">${esc(j.message)}</div>` : ""}
     ${showBar ? `<div class="bar ${busy ? "indet" : ""}"><i style="width:${j.progress}%"></i></div>` : ""}
@@ -282,7 +284,7 @@ async function poll() {
   $("#sdot").className = "dot " + (s.slskd.ok ? "ok" : "bad");
   $("#stext").textContent = s.slskd.message;
   $("#xmlinfo").textContent = s.xml.time ? `rekordbox.xml ${s.xml.count}곡 · ${s.xml.time}` : "rekordbox.xml";
-  const active = s.jobs.filter(j => !["done", "failed", "skipped"].includes(j.state)).length;
+  const active = s.jobs.filter(j => !["done", "failed", "skipped", "cancelled"].includes(j.state)).length;
   $("#jobn").textContent = s.jobs.length ? `${active}개 진행 / ${s.jobs.length}` : "";
   // 선택 패널 안에서 조작 중이면 다시 그리지 않음 (클릭이 끊기지 않게)
   const html = s.jobs.length ? s.jobs.map(jobHTML).join("") : `<div class="empty">위에 노래 이름을 입력하면 여기서 진행 상황을 볼 수 있어요</div>`;
@@ -306,6 +308,7 @@ $("#jobs").addEventListener("click", async e => {
     const b = e.target.closest("[data-act]"); if (!b) return;
     const id = b.dataset.job;
     switch (b.dataset.act) {
+      case "cancel": await api(`/api/jobs/${id}/cancel`, {}); break;
       case "skip": await api(`/api/jobs/${id}/pick`, {index: null}); break;
       case "remove": await api(`/api/jobs/${id}/remove`, {}); break;
       case "toggle": openCands.has(id) ? openCands.delete(id) : openCands.add(id); $("#jobs")._html = null; break;
