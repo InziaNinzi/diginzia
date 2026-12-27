@@ -4,6 +4,14 @@
 
 설계 의도와 점수 규칙은 [PROMPT.md](PROMPT.md).
 
+## 다른 사람에게 주기
+```powershell
+powershell -ExecutionPolicy Bypass -File release\build.ps1
+```
+`dist\autodig.zip` 이 만들어집니다. 받은 사람은 압축을 풀고 `autodig.exe`를 켠 뒤 Soulseek 계정과 음악 폴더만 입력하면 됩니다. 설정은 그 사람의 `%LOCALAPPDATA%\autodig` 에 저장되고, 이 PC의 계정과 설정은 들어가지 않습니다.
+
+slskd(AGPL)와 mutagen(GPL)이 들어 있어서 라이선스 파일과 autodig 소스(`source` 폴더)를 함께 넣습니다. 빼지 마세요.
+
 ## 1회 설정
 1. **slskd 설치**: https://github.com/slskd/slskd/releases 에서 `slskd-*-win-x64.zip` 을 받아 `C:\Users\kimhy\slsk-autodig\slskd\` 에 압축 해제.
 2. `slskd.example.yml` → `slskd-data\slskd.yml` 로 복사 후 Soulseek 계정과 API 키(아무 긴 랜덤 문자열) 입력.
@@ -16,7 +24,7 @@
 5. 연결 확인: `.\autodig.cmd check`
 
 ## 화면으로 쓰기 (추천)
-바탕화면의 **autodig** 아이콘(또는 `autodig-ui.cmd`) 더블클릭 → 브라우저에 http://127.0.0.1:5031 이 열립니다. slskd 가 꺼져 있으면 알아서 켭니다. 이미 켜져 있으면 화면만 다시 엽니다. 끄려면 작업 표시줄에 최소화된 autodig 창을 닫습니다.
+바탕화면의 **autodig** 아이콘(또는 `autodig-ui.cmd`) 더블클릭 → 브라우저에 http://127.0.0.1:5031 이 열립니다. slskd 가 꺼져 있으면 알아서 켭니다. 이미 켜져 있으면 화면만 다시 엽니다. 아이콘으로 켜면 검은 창이 없습니다. 끄려면 화면의 **끄기**를 누릅니다. 화면을 닫고 30분 동안 하는 일이 없으면 저절로 꺼집니다.
 - 노래 이름을 입력하고 Enter를 누르면 찾은 음원이 모두 나옵니다. 여러 곡은 한 줄에 하나씩 붙여넣습니다.
 - 순서는 MP3 320(초록), 그 외 MP3(노랑, 128 등), 다른 형식(회색, WAV·FLAC 등)입니다. 회색도 받을 수 있습니다.
 - 검색은 충분히 찾으면 일찍 끝납니다 (보통 2~6초, 응답이 없으면 8초). 원하는 파일이 없으면 **더 오래 찾아보기**를 누르세요.

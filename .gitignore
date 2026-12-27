@@ -6,3 +6,6 @@ history.jsonl
 __pycache__/
 .pytest_cache/
 rekordbox-backup/
+build/
+dist/
+autodig.log

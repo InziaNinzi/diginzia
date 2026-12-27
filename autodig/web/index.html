@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>autodig</title>
+<link rel="icon" href="/favicon.ico">
 <style>
   :root {
     --bg: #0e0f12; --panel: #16181d; --panel2: #1d2027; --line: #2a2e37;
@@ -133,6 +134,8 @@
     <div class="spacer"></div>
     <span class="pill" id="rbinfo" hidden><span class="dot" id="rbdot"></span><span id="rbtext"></span></span>
     <button class="ghost" id="xmlbtn" title="Rekordbox에 직접 넣지 못할 때 쓰는 가져오기용 파일을 다시 만듭니다">XML 갱신</button>
+    <button class="ghost" id="setbtn" hidden>설정</button>
+    <button class="ghost" id="quitbtn" title="autodig와 Soulseek 연결을 끕니다" hidden>끄기</button>
   </header>
 
   <section class="search">
@@ -140,7 +143,7 @@
       <textarea id="q" rows="1" placeholder="노래 이름 입력 후 Enter  ·  예) Reform (IT) - Sick Bounce" autofocus></textarea>
       <button class="go" id="go">검색</button>
     </div>
-    <div class="hint">▶ 로 들어보고 받기 · 받은 곡은 이번 달 폴더와 Rekordbox 플레이리스트에 들어갑니다 · 여러 곡은 한 줄에 하나씩</div>
+    <div class="hint">▶ 로 들어보고 받기 · 받은 곡은 이번 달 폴더<span id="rbhint" hidden>와 Rekordbox 플레이리스트</span>에 들어갑니다 · 여러 곡은 한 줄에 하나씩</div>
     <div class="err" id="err"></div>
   </section>
 
@@ -268,9 +271,15 @@ function jobHTML(j) {
   </div>`;
 }
 
+let busyJobs = 0;
+let off = false;                 // 끄기를 누른 뒤
 async function poll() {
+  if (off) return;
   let s;
   try { s = await api("/api/state"); } catch { $("#stext").textContent = "autodig 서버 꺼짐"; $("#sdot").className = "dot bad"; return; }
+  if (s.setup) { location.reload(); return; }
+  $("#setbtn").hidden = !s.app?.edit; $("#quitbtn").hidden = !s.app?.quit; $("#xmlbtn").hidden = s.app && !s.app.rekordbox; $("#rbhint").hidden = !s.app?.auto;
+  busyJobs = s.jobs.filter(j => ["queued", "searching", "downloading", "verifying"].includes(j.state)).length;
   $("#sdot").className = "dot " + (s.slskd.ok ? "ok" : "bad");
   $("#stext").textContent = s.slskd.message + (s.slskd.ok && s.slskd.warn ? " · 포트 막힘" : "");
   $("#stext").title = s.slskd.warn ? `검색 결과가 적게 나올 수 있어요: ${s.slskd.warn}` : "";
@@ -376,6 +385,15 @@ $("#audio").addEventListener("ended", stopPlay);
 $("#pclose").onclick = () => { stopPlay(); $("#player").classList.remove("on"); };
 $("#preveal").onclick = () => playing && api("/api/reveal", {path: playing});
 $("#xmlbtn").onclick = async () => { $("#xmlbtn").disabled = true; try { const r = await api("/api/xml", {}); toast(`rekordbox.xml ${r.count}곡`); } finally { $("#xmlbtn").disabled = false; poll(); } };
+
+const stopOk = () => !busyJobs || confirm(`진행 중인 ${busyJobs}곡은 취소됩니다. 계속할까요?`);
+$("#quitbtn").onclick = async () => {
+  if (!stopOk()) return;
+  await api("/api/quit", {});
+  off = true; stopPlay();
+  document.body.innerHTML = `<div class="wrap"><div class="empty">autodig를 껐어요. 이 탭은 닫아도 됩니다.<br>다시 쓰려면 autodig 아이콘을 더블클릭하세요.</div></div>`;
+};
+$("#setbtn").onclick = async () => { if (stopOk()) { await api("/api/settings", {}); toast("설정을 여는 중…"); } };
 
 loadLibrary();
 poll();

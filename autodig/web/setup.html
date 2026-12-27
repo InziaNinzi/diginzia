@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>autodig 설정</title>
+<style>
+  :root { --bg:#0e0f12; --panel:#16181d; --panel2:#1d2027; --line:#2a2e37; --text:#e8eaef; --dim:#8b91a0; --accent:#ff5a36; --bad:#ff5d6c; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 "Pretendard", "Malgun Gothic", system-ui, sans-serif; }
+  main { max-width: 520px; margin: 0 auto; padding: 48px 20px; }
+  h1 { font-size: 24px; margin: 0 0 4px; } h1 b { color: var(--accent); }
+  p { color: var(--dim); margin: 0 0 24px; }
+  form { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 24px; display: grid; gap: 18px; }
+  label.f { display: grid; gap: 6px; font-weight: 600; }
+  small { color: var(--dim); font-weight: 400; font-size: 13px; }
+  input:not([type=checkbox]) { width: 100%; padding: 11px 12px; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; color: var(--text); font: inherit; font-weight: 400; }
+  input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .row { display: flex; gap: 8px; } .row input { flex: 1; min-width: 0; }
+  button { padding: 11px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); font: inherit; cursor: pointer; white-space: nowrap; }
+  button.go { background: var(--accent); border-color: var(--accent); color: #14100e; font-weight: 700; }
+  button:disabled { opacity: .5; cursor: default; }
+  .c { display: flex; gap: 10px; align-items: flex-start; } .c input { margin-top: 6px; accent-color: var(--accent); }
+  .c small { display: block; }
+  #err { color: var(--bad); }
+</style>
+</head>
+<body>
+<main>
+  <h1>auto<b>dig</b></h1>
+  <p id="intro">한 번만 입력하면 다음부터는 바로 켜집니다.</p>
+  <form id="f">
+    <label class="f">Soulseek 아이디
+      <input id="username" autocomplete="off" spellcheck="false" required>
+      <small>쓰던 아이디를 넣으면 autodig를 켠 동안 SoulseekQt는 꺼야 합니다. 둘 다 켜 두려면 새 아이디를 적으세요. 처음 쓰는 이름은 Soulseek가 새 계정으로 만들어 줍니다.</small>
+    </label>
+    <label class="f">비밀번호
+      <input id="password" type="password" autocomplete="new-password">
+      <small>이 PC의 설정 파일에 암호화 없이 저장되고, Soulseek 로그인에만 씁니다.</small>
+    </label>
+    <label class="f" for="music">음악을 저장할 폴더
+      <span class="row"><input id="music" spellcheck="false" required><button type="button" id="pick">찾아보기</button></span>
+      <small>이 안에 26.12 같은 월별 폴더가 생깁니다.</small>
+    </label>
+    <label class="c" id="rbrow" hidden><input type="checkbox" id="rekordbox">
+      <span>Rekordbox에도 자동으로 추가
+      <small>Rekordbox가 꺼져 있을 때 autodig 폴더의 월별 플레이리스트에 넣습니다. Rekordbox 라이브러리 파일을 직접 고치며, 매번 먼저 백업합니다.</small></span></label>
+    <label class="c" id="scrow"><input type="checkbox" id="shortcut" checked><span>바탕화면에 아이콘 만들기</span></label>
+    <div id="err" role="alert"></div>
+    <button class="go" id="go">시작하기</button>
+  </form>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+api("/api/setup").then(s => {
+  $("#username").value = s.username; $("#music").value = s.music; $("#rekordbox").checked = s.rekordbox;
+  $("#rbrow").hidden = !s.has_rekordbox;
+  if (s.saved) {
+    $("#intro").textContent = "바꿀 것만 고치고 저장하세요."; $("#go").textContent = "저장하기";
+    $("#password").placeholder = "그대로 두려면 비워 두세요"; $("#scrow").hidden = true; $("#shortcut").checked = false;
+  }
+}).catch(e => $("#err").textContent = e.message);
+$("#pick").onclick = async () => {
+  $("#pick").disabled = true;
+  try { const r = await api("/api/pick-folder", {}); if (r.path) $("#music").value = r.path; } catch (e) { $("#err").textContent = e.message; }
+  $("#pick").disabled = false;
+};
+const alive = setInterval(() => fetch("/api/state").catch(() => {}), 20000);
+$("#f").onsubmit = async e => {
+  e.preventDefault();
+  const go = $("#go"), label = go.textContent;
+  $("#err").textContent = ""; go.disabled = true; go.textContent = "켜는 중…";
+  try {
+    await api("/api/setup", {username: $("#username").value, password: $("#password").value, music: $("#music").value,
+                             rekordbox: $("#rekordbox").checked, shortcut: $("#shortcut").checked});
+  } catch (x) { $("#err").textContent = x.message; go.disabled = false; go.textContent = label; return; }
+  clearInterval(alive);
+  for (let i = 0; i < 60; i++) {
+    await new Promise(r => setTimeout(r, 500));
+    try { if (!(await api("/api/state")).setup) { location.replace("/"); return; } } catch {}
+  }
+  $("#err").textContent = "켜지지 않았어요. autodig를 다시 실행해 주세요.";
+};
+</script>
+</body>
+</html>

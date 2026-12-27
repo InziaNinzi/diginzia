@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import mimetypes
+import os
 import queue
 import shutil
 import subprocess
@@ -14,17 +15,31 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import pipeline, rekordbox_db, rekordbox_xml
+from . import pipeline, rekordbox_db, rekordbox_xml, setup
 from .slskd_client import Slskd, SlskdError
 from .upnp import LEASE_SEC, PortMapper, UpnpError
 
 WEB = Path(__file__).resolve().parent / "web"
-SLSKD_EXE = pipeline.HOME / "slskd" / "slskd.exe"
+SLSKD_EXE = pipeline.APP / "slskd" / "slskd.exe"
 SLSKD_DIR = pipeline.HOME / "slskd-data"
 PREVIEW_DIR = SLSKD_DIR / "preview"
 BACKUP_DIR = pipeline.HOME / "rekordbox-backup"
+IDLE_SEC = 1800  # 창이 없어 켜진 줄 모를 수 있으니, 화면을 닫고 이만큼 지나면 스스로 끈다
 AUDIO_TYPES = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".flac": "audio/flac", ".m4a": "audio/mp4",
                ".aac": "audio/aac", ".ogg": "audio/ogg", ".opus": "audio/ogg", ".aiff": "audio/aiff"}
+
+
+def stop_slskd():
+    """우리 데이터 폴더로 켠 slskd 만 끈다. 켜 두면 같은 계정의 SoulseekQt 가 접속하지 못한다."""
+    import psutil
+
+    for p in psutil.process_iter(["name", "cmdline"]):
+        if (p.info["name"] or "").lower() == "slskd.exe" and str(SLSKD_DIR) in (p.info["cmdline"] or []):
+            try:
+                p.terminate()
+                p.wait(10)
+            except psutil.Error:
+                pass
 
 
 class Manager:
@@ -42,6 +57,11 @@ class Manager:
         self.slskd_state: dict = {"ok": False, "message": "확인 중"}
         self.port = PortMapper(cfg["slskd"].get("listen_port", 50300))
         self.port_error: str | None = None
+        self.seen = time.time()          # 화면이 마지막으로 상태를 물은 때
+        self.exit: str | None = None     # 끄는 이유: quit, setup, idle
+        self.can_quit = False
+        self.editable = setup.managed(pipeline.HOME / "config.toml")
+        self.has_rekordbox = (self.rb_dir / "master.db").exists()
         self.port_next = 0.0
         for _ in range(workers):
             threading.Thread(target=self._worker, daemon=True).start()
@@ -63,22 +83,25 @@ class Manager:
             self.port_next = time.time() + 120
 
     def _watch_slskd(self):
-        started = False
-        while True:
+        started, proc = False, None
+        while not self.exit:
             try:
                 srv = self.api().server_state().get("server") or {}
                 ok = bool(srv.get("isLoggedIn"))
                 if ok:
                     self._keep_port_open()
                 self.slskd_state = {"ok": ok, "warn": self.port_error, "message": "Soulseek 접속됨" if ok else
-                                    ("로그인 중…" if srv.get("isConnecting") or srv.get("isLoggingIn") else "Soulseek 미접속 (계정 확인)")}
+                                    ("로그인 중…" if srv.get("isConnecting") or srv.get("isLoggingIn") else "Soulseek 미접속 · 계정이 맞는지, SoulseekQt를 껐는지 확인")}
             except SlskdError:
                 self.slskd_state = {"ok": False, "message": "slskd 꺼짐"}
-                if not started and SLSKD_EXE.exists():
+                if proc and proc.poll() is not None:  # slskd 는 PC 에서 하나만 켜진다
+                    self.slskd_state["message"] = "Soulseek 연결 프로그램이 바로 꺼졌어요. 다른 slskd가 켜져 있으면 끄고 다시 켜 주세요"
+                if not started and not self.exit and SLSKD_EXE.exists():
                     started = True
                     self.slskd_state["message"] = "slskd 실행 중…"
-                    subprocess.Popen([str(SLSKD_EXE), "--app-dir", str(SLSKD_DIR)],
-                                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                    extra = ["--no-connect"] if os.environ.get("AUTODIG_NO_CONNECT") else []  # 시험용
+                    proc = subprocess.Popen([str(SLSKD_EXE), "--app-dir", str(SLSKD_DIR), *extra],
+                                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             time.sleep(3)
 
     # ----- rekordbox -----
@@ -103,7 +126,7 @@ class Manager:
         return True
 
     def _watch_rekordbox(self):
-        while True:
+        while not self.exit:
             try:
                 ok = self.sync_rekordbox()
             except Exception as e:
@@ -229,10 +252,18 @@ class Manager:
                                     pipeline.HISTORY)
             self.xml_info.update(time=time.strftime("%H:%M:%S"), count=n)
 
+    def idle(self, sec: float) -> bool:
+        """화면이 닫힌 지 sec 가 지났고 하던 일도 없는지."""
+        busy = self.rb_info["pending"] or any(j.state in ("queued", "searching", "downloading", "verifying")
+                                              for j in list(self.jobs.values()))
+        return not busy and time.time() - self.seen > sec
+
     def state(self) -> dict:
         with self.lock:
             jobs = [j.to_dict() for j in sorted(self.jobs.values(), key=lambda j: j.created, reverse=True)]
-        return {"slskd": self.slskd_state, "jobs": jobs, "xml": self.xml_info, "rekordbox": self.rb_info}
+        return {"slskd": self.slskd_state, "jobs": jobs, "xml": self.xml_info, "rekordbox": self.rb_info,
+                "app": {"quit": self.can_quit, "edit": self.can_quit and self.editable, "rekordbox": self.has_rekordbox,
+                        "auto": self.has_rekordbox and self.cfg.get("rekordbox", {}).get("auto_add", True)}}
 
     def library(self, limit: int = 200) -> list[dict]:
         out = []
@@ -258,39 +289,77 @@ def _in_library(cfg: dict, path: str) -> Path:
     return p
 
 
+class Base(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def _json(self, data, code=200):
+        body = json.dumps(data, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _body(self) -> dict:
+        n = int(self.headers.get("Content-Length") or 0)
+        return json.loads(self.rfile.read(n) or b"{}")
+
+    def _local_only(self) -> bool:
+        # 다른 사이트가 이 로컬 서버를 조종하지 못하게 Origin 확인
+        origin = self.headers.get("Origin")
+        host = self.headers.get("Host", "")
+        if urlparse("//" + host).hostname not in ("127.0.0.1", "localhost") or origin and urlparse(origin).netloc != host:
+            self._json({"error": "forbidden"}, 403)
+            return False
+        return True
+
+    def _file(self, p: Path, ranged: bool = False):
+        size = p.stat().st_size
+        ctype = AUDIO_TYPES.get(p.suffix.lower()) or mimetypes.guess_type(p.name)[0] or "application/octet-stream"
+        start, end = 0, size - 1
+        rng = self.headers.get("Range") if ranged else None
+        if rng and rng.startswith("bytes="):
+            a, _, z = rng[6:].partition("-")
+            if a:
+                start, end = int(a), min(int(z), size - 1) if z else size - 1
+            else:  # bytes=-500 은 끝에서 500바이트
+                start = max(0, size - int(z))
+            self.send_response(206)
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        else:
+            self.send_response(200)
+        self.send_header("Content-Type", ctype + ("; charset=utf-8" if ctype.startswith("text/") else ""))
+        self.send_header("Content-Length", str(end - start + 1))
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Cache-Control", "no-store")  # 예전 화면이 남아 보이지 않게
+        self.end_headers()
+        with p.open("rb") as f:
+            f.seek(start)
+            left = end - start + 1
+            try:
+                while left > 0:
+                    chunk = f.read(min(65536, left))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+            except (ConnectionResetError, BrokenPipeError, ConnectionAbortedError):
+                pass
+
+
 def make_handler(mgr: Manager):
-    class H(BaseHTTPRequestHandler):
-        def log_message(self, *a):
-            pass
-
-        def _json(self, data, code=200):
-            body = json.dumps(data, ensure_ascii=False).encode()
-            self.send_response(code)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-
-        def _body(self) -> dict:
-            n = int(self.headers.get("Content-Length") or 0)
-            return json.loads(self.rfile.read(n) or b"{}")
-
-        def _local_only(self) -> bool:
-            # 다른 사이트가 이 로컬 서버를 조종하지 못하게 Origin 확인
-            origin = self.headers.get("Origin")
-            host = self.headers.get("Host", "")
-            if origin and urlparse(origin).netloc != host:
-                self._json({"error": "forbidden"}, 403)
-                return False
-            return True
-
+    class H(Base):
         def do_GET(self):
             u = urlparse(self.path)
             try:
                 if u.path in ("/", "/index.html"):
                     return self._file(WEB / "index.html")
                 if u.path == "/api/state":
+                    mgr.seen = time.time()
                     return self._json(mgr.state())
+                if u.path == "/favicon.ico":
+                    return self._file(WEB / "autodig.ico")
                 if u.path == "/api/library":
                     return self._json(mgr.library())
                 if u.path == "/preview":
@@ -330,6 +399,13 @@ def make_handler(mgr: Manager):
                     elif action == "remove":
                         mgr.remove(jid)
                     return self._json({"ok": True})
+                if u.path in ("/api/quit", "/api/settings"):
+                    if not mgr.can_quit or u.path == "/api/settings" and not mgr.editable:
+                        raise ValueError("여기서는 할 수 없어요.")
+                    mgr.exit = "quit" if u.path == "/api/quit" else "setup"
+                    self._json({"ok": True})
+                    threading.Thread(target=self.server.shutdown, daemon=True).start()
+                    return
                 if u.path == "/api/clear":
                     for j in list(mgr.jobs.values()):
                         if j.state in pipeline.FINISHED:
@@ -345,39 +421,6 @@ def make_handler(mgr: Manager):
                 self._json({"error": "not found"}, 404)
             except (ValueError, KeyError) as e:
                 self._json({"error": str(e)}, 400)
-
-        def _file(self, p: Path, ranged: bool = False):
-            size = p.stat().st_size
-            ctype = AUDIO_TYPES.get(p.suffix.lower()) or mimetypes.guess_type(p.name)[0] or "application/octet-stream"
-            start, end = 0, size - 1
-            rng = self.headers.get("Range") if ranged else None
-            if rng and rng.startswith("bytes="):
-                a, _, z = rng[6:].partition("-")
-                if a:
-                    start, end = int(a), min(int(z), size - 1) if z else size - 1
-                else:  # bytes=-500 은 끝에서 500바이트
-                    start = max(0, size - int(z))
-                self.send_response(206)
-                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
-            else:
-                self.send_response(200)
-            self.send_header("Content-Type", ctype + ("; charset=utf-8" if ctype.startswith("text/") else ""))
-            self.send_header("Content-Length", str(end - start + 1))
-            self.send_header("Accept-Ranges", "bytes")
-            self.send_header("Cache-Control", "no-store")  # 예전 화면이 남아 보이지 않게
-            self.end_headers()
-            with p.open("rb") as f:
-                f.seek(start)
-                left = end - start + 1
-                try:
-                    while left > 0:
-                        chunk = f.read(min(65536, left))
-                        if not chunk:
-                            break
-                        self.wfile.write(chunk)
-                        left -= len(chunk)
-                except (ConnectionResetError, BrokenPipeError, ConnectionAbortedError):
-                    pass
 
     return H
 
@@ -412,18 +455,83 @@ def already_running(url: str) -> bool:
         return False
 
 
-def serve(cfg: dict, port: int = 5031, open_browser: bool = True):
+class Server(ThreadingHTTPServer):
+    allow_reuse_address = False  # Windows 에서 켜 두면 남이 쓰는 포트도 겹쳐서 열린다
+
+
+def _bind(port: int, handler) -> Server:
+    try:
+        return Server(("127.0.0.1", port), handler)
+    except OSError as e:
+        raise RuntimeError(f"다른 프로그램이 {port} 포트를 쓰고 있어요.") from e
+
+
+def _stop_when(httpd: Server, idle):
+    def watch():
+        while not idle():
+            time.sleep(5)
+        httpd.shutdown()
+    threading.Thread(target=watch, daemon=True).start()
+
+
+def serve_setup(home: Path, port: int, open_browser: bool = True, idle_sec: float = IDLE_SEC) -> bool:
+    """처음 설정 화면. 저장하면 True, 하지 않고 닫으면 False."""
+    stop_slskd()
+    result = {"saved": False, "seen": time.time()}
+
+    class H(Base):
+        def do_GET(self):
+            result["seen"] = time.time()
+            if self.path == "/api/state":
+                return self._json({"setup": True, "jobs": []})
+            if self.path == "/api/setup":
+                return self._json(setup.current(home))
+            self._file(WEB / "setup.html")
+
+        def do_POST(self):
+            if not self._local_only():
+                return
+            try:
+                b = self._body()
+                if self.path == "/api/pick-folder":
+                    return self._json({"path": setup.pick_folder()})
+                if self.path != "/api/setup":
+                    return self._json({"error": "not found"}, 404)
+                setup.save(home, port, b.get("username", ""), b.get("password", ""), b.get("music", ""), bool(b.get("rekordbox")))
+                if b.get("shortcut") and pipeline.FROZEN:
+                    setup.make_shortcut(pipeline.APP / "autodig.exe")
+            except (ValueError, OSError) as e:
+                return self._json({"error": str(e)}, 400)
+            result["saved"] = True
+            self._json({"ok": True})
+            threading.Thread(target=self.server.shutdown, daemon=True).start()
+
+    httpd = _bind(port, H)
+    _stop_when(httpd, lambda: time.time() - result["seen"] > idle_sec)
+    if open_browser:
+        webbrowser.open(f"http://127.0.0.1:{port}")
+    httpd.serve_forever()
+    httpd.server_close()
+    return result["saved"]
+
+
+def serve(cfg: dict, port: int = 5031, open_browser: bool = True, idle_sec: float | None = None) -> str | None:
+    """idle_sec: 창 없이 켠 경우. 화면에서 끌 수 있고, 오래 쓰지 않으면 스스로 끈다. 끈 이유를 반환."""
     url = f"http://127.0.0.1:{port}"
     if already_running(url):
         print(f"autodig 가 이미 켜져 있어요: {url}")
         if open_browser:
             webbrowser.open(url)
-        return
+        return None
+    httpd = _bind(port, BaseHTTPRequestHandler)  # 포트를 먼저 잡아 두 번 켜지지 않게 한다
     shutil.rmtree(PREVIEW_DIR, ignore_errors=True)  # 지난번에 들어보기만 한 파일
     mgr = Manager(cfg)
+    mgr.can_quit = idle_sec is not None
     if cfg.get("rekordbox", {}).get("auto_add", True):  # 실제 DB 를 쓰므로 화면을 켤 때만 시작한다
         threading.Thread(target=mgr._watch_rekordbox, daemon=True).start()
-    httpd = ThreadingHTTPServer(("127.0.0.1", port), make_handler(mgr))
+    httpd.RequestHandlerClass = make_handler(mgr)
+    if idle_sec:
+        _stop_when(httpd, lambda: mgr.idle(idle_sec))
     print(f"autodig 화면: {url}  (끄려면 이 창을 닫거나 Ctrl+C)")
     if open_browser:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
@@ -433,4 +541,15 @@ def serve(cfg: dict, port: int = 5031, open_browser: bool = True):
     except KeyboardInterrupt:
         pass
     finally:
+        httpd.server_close()
+        mgr.exit = mgr.exit or "idle"
+        for _ in range(120):  # Rekordbox 에 쓰는 중이면 끝날 때까지 기다린다
+            if mgr.rb_info["state"] != "working":
+                break
+            time.sleep(0.5)
         mgr.port.close()
+        if idle_sec:
+            for j in list(mgr.jobs.values()):
+                mgr.cancel(j.id)
+            stop_slskd()
+    return mgr.exit

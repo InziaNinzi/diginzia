@@ -6,7 +6,9 @@ CLI 는 run_job (확실하면 자동 선택, 아니면 ask(job) 으로 물음),
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import sys
 import threading
 import time
 import uuid
@@ -17,7 +19,11 @@ from typing import Callable
 from . import organize, scoring
 from .slskd_client import Cancelled, Slskd, SlskdError
 
-HOME = Path(__file__).resolve().parent.parent
+FROZEN = getattr(sys, "frozen", False)   # 배포용 exe 로 실행 중
+APP = Path(sys.executable).parent if FROZEN else Path(__file__).resolve().parent.parent  # 프로그램 파일
+# 설정과 기록. exe 는 프로그램 폴더를 바꿔도 남도록 사용자 폴더에 둔다
+HOME = (Path(os.environ["AUTODIG_HOME"]) if os.environ.get("AUTODIG_HOME")
+        else Path(os.environ.get("LOCALAPPDATA", Path.home())) / "autodig" if FROZEN else APP)
 HISTORY = HOME / "history.jsonl"
 _hist_lock = threading.Lock()
 
