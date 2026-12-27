@@ -234,18 +234,23 @@ function candHTML(j) {
     </div>`).join("") + `</div>` + (left > 0 || j.hidden && left <= 0 ? `<div class="actions">${left > 0
       ? `<button class="btn" data-act="more" data-job="${j.id}">${left}개 더 보기</button>` : `<span class="msg" style="margin:0">이 밖에 ${j.hidden}개가 더 있어요. 단어를 더 적으면 좁혀집니다.</span>`}</div>` : "");
 }
+// 첫 검색은 충분히 찾으면 일찍 끝난다. 원하는 파일이 없을 때만 끝까지 찾는다
+function againBtn(j) {
+  const deep = j.deep || ["choosing", "failed"].includes(j.state);
+  return `<button class="btn" data-act="again" data-job="${j.id}" data-deep="${deep ? 1 : ""}" data-q="${esc(j.query)}">${deep && !j.deep ? "더 오래 찾아보기" : "다시 검색"}</button>`;
+}
 function jobHTML(j) {
   const busy = ["searching", "verifying", "queued"].includes(j.state);
   const showBar = busy || j.state === "downloading";
   const showCands = j.state === "choosing" || j.state === "failed" || openCands.has(j.id);
   let actions = "";
-  if (j.state === "choosing") actions = `<button class="btn" data-act="again" data-job="${j.id}" data-q="${esc(j.query)}">다시 검색</button>`;
+  if (j.state === "choosing") actions = againBtn(j);
   if (j.state === "done") actions = `<button class="btn" data-act="play" data-path="${esc(j.dest)}">▶ 들어보기</button>
       <button class="btn" data-act="reveal" data-path="${esc(j.dest)}">폴더 열기</button>
       <button class="btn" data-act="toggle" data-job="${j.id}">${openCands.has(j.id) ? "후보 접기" : "다른 파일로 바꾸기"}</button>` + (openCands.has(j.id) ? `<span class="msg" style="margin:0;align-self:center">새 파일을 받으면 지금 파일은 휴지통으로 갑니다</span>` : "");
   if (["failed", "skipped", "cancelled"].includes(j.state)) actions = j.candidates.length && j.state !== "failed"
       ? `<button class="btn" data-act="toggle" data-job="${j.id}">${openCands.has(j.id) ? "후보 접기" : "다른 후보 고르기"}</button>`
-      : `<button class="btn" data-act="again" data-job="${j.id}" data-q="${esc(j.query)}">다시 검색</button>`;
+      : againBtn(j);
   if (["queued", "searching", "downloading"].includes(j.state))
     actions = `<button class="btn" data-act="cancel" data-job="${j.id}" ${j.cancelling ? "disabled" : ""}>${j.cancelling ? "취소하는 중…" : "취소"}</button>`;
   const errs = j.log.filter(l => l.startsWith("✗"));
@@ -308,7 +313,7 @@ $("#jobs").addEventListener("click", async e => {
       case "cancel": await api(`/api/jobs/${id}/cancel`, {}); break;
       case "remove": if (playing?.startsWith(`미리:${id}:`)) stopPlay(); await api(`/api/jobs/${id}/remove`, {}); break;
       case "toggle": openCands.has(id) ? openCands.delete(id) : openCands.add(id); $("#jobs")._html = null; break;
-      case "again": await api(`/api/jobs/${id}/remove`, {}); await api("/api/jobs", {queries: [b.dataset.q]}); break;
+      case "again": await api(`/api/jobs/${id}/remove`, {}); await api("/api/jobs", {queries: [b.dataset.q], deep: !!b.dataset.deep}); break;
       case "play": play(b.dataset.path); break;
       case "reveal": await api("/api/reveal", {path: b.dataset.path}); break;
     }

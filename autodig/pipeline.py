@@ -61,6 +61,7 @@ class Job:
     replaces: str | None = None      # 새 파일을 받으면 휴지통으로 보낼 이전 파일
     previews: dict = field(default_factory=dict)  # 후보 번호 → Preview
     hidden: int = 0                  # 목록에 다 싣지 못한 후보 수
+    deep: bool = False               # 일찍 끊지 않고 끝까지 검색
     cancel: threading.Event = field(default_factory=threading.Event)
 
     def set(self, state: str, message: str = "", notify: Callable | None = None):
@@ -77,7 +78,7 @@ class Job:
             "progress": round(self.progress, 1), "created": self.created, "dest": self.dest,
             "chosen": self.chosen, "replaces": self.replaces, "cancelling": self.cancel.is_set(), "log": self.log[-6:],
             "candidates": [self._cand(i, c) for i, c in enumerate(self.ranked[:SHOWN])],
-            "hidden": self.hidden,
+            "hidden": self.hidden, "deep": self.deep,
         }
 
     def _cand(self, i: int, c: scoring.Candidate) -> dict:
@@ -160,7 +161,8 @@ def _search(job: Job, cfg: dict, api: Slskd, rank: Callable, notify: Callable) -
             job.message = f"'{text}' 검색 중… 지금까지 {n}명 응답"
             notify(job)
 
-        responses += api.search(text, cfg["slskd"].get("search_timeout_sec", 15), cancel=job.cancel, on_count=count)
+        responses += api.search(text, cfg["slskd"].get("search_timeout_sec", 15), cancel=job.cancel, on_count=count,
+                                quick=not job.deep)
         job.ranked = rank(job.query, scoring.candidates_from_responses(responses), m["extensions"], m["min_bitrate"])
         if job.ranked:
             break

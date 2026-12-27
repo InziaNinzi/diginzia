@@ -20,7 +20,8 @@ class FakeApi:
         self.dl, self.fail, self.block, self.calls = dl, set(fail), block, []
         self.found = []
 
-    def search(self, text, timeout, cancel=None, on_count=None):
+    def search(self, text, timeout, cancel=None, on_count=None, quick=False):
+        self.quick = quick
         return self.found
 
     def download(self, user, filename, size, timeout, on_progress=None, cancel=None):
@@ -222,6 +223,32 @@ def test_long_search_is_stopped_before_reading(monkeypatch):
     api = FakeSearch()
     assert api.search("Artist Song", -10) == [{"username": "u"}]  # 제한 시간이 바로 지나게
     assert api.deleted
+
+
+def test_quick_search_stops_when_enough_or_quiet():
+    done = slskd_client._quick_done
+    assert done(150, 1, 0)                                # 충분히 찾음
+    assert not done(5, 3, 2.5) and done(5, 5, 2)          # 드문 곡은 5초는 기다린다
+    assert not done(5, 5, 1) and done(5, 8, 0)            # 응답이 이어지면 8초까지
+    assert not done(0, 7, 7) and done(0, 8, 8)
+
+
+def test_quick_search_does_not_wait_for_the_time_limit(monkeypatch):
+    monkeypatch.setattr(slskd_client, "_pause", lambda sec, cancel: time.sleep(0.01))
+    monkeypatch.setattr(slskd_client, "QUICK_MAX", 0.1)
+    started = time.time()
+    assert FakeSearch().search("Artist Song", 15, quick=True) == [{"username": "u"}]
+    assert time.time() - started < 5
+
+
+def test_deep_search_is_not_cut_short(env, monkeypatch):
+    api = FakeApi(env[1])
+    api.found = found(("hi", "Artist - Song.mp3", 320))
+    mgr = manager(env, monkeypatch, api)
+    wait_state(mgr.add("Artist - Song"), "choosing")
+    assert api.quick
+    wait_state(mgr.add("Artist - Song", deep=True), "choosing")
+    assert not api.quick
 
 
 def test_browse_shows_every_audio_format_without_downloading(env, monkeypatch):

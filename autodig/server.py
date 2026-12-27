@@ -154,8 +154,8 @@ class Manager:
                     pass  # 재생 중. 다음에 켤 때 지운다
 
     # ----- jobs -----
-    def add(self, query: str) -> pipeline.Job:
-        job = pipeline.Job(query=query.strip())
+    def add(self, query: str, deep: bool = False) -> pipeline.Job:
+        job = pipeline.Job(query=query.strip(), deep=deep)
         with self.lock:
             self.jobs[job.id] = job
         self.q.put(job.id)
@@ -313,7 +313,7 @@ def make_handler(mgr: Manager):
                     queries = [q.strip() for q in b.get("queries", []) if q.strip()]
                     if not queries:
                         raise ValueError("곡 이름을 입력해주세요.")
-                    return self._json({"jobs": [mgr.add(q).id for q in queries]})
+                    return self._json({"jobs": [mgr.add(q, bool(b.get("deep"))).id for q in queries]})
                 if len(parts) == 4 and parts[:2] == ["api", "jobs"]:
                     jid, action = parts[2], parts[3]
                     if action == "pick":

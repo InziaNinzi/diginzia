@@ -31,6 +31,16 @@ def _pause(sec: float, cancel: threading.Event | None):
 # slskd 는 검색을 두 개씩만 실행한다. 더 보내면 기다리는 동안 우리 제한 시간이 지나 결과를 잃는다.
 _search_slots = threading.Semaphore(2)
 
+# 빠른 검색을 끝내는 기준. 재보니 첫 응답은 2초 안에, 대부분은 5초 안에 왔다.
+ENOUGH = 150      # 이만큼 응답하면 바로 끝낸다
+QUICK_MIN = 5     # 초. 이 뒤로 새 응답이 뜸하면 끝낸다
+QUICK_MAX = 8     # 초. 아무도 응답하지 않아도 여기서 끝낸다
+QUIET = 2         # 초. 이 동안 새 응답이 없으면 뜸한 것
+
+
+def _quick_done(count: int, elapsed: float, quiet: float) -> bool:
+    return count >= ENOUGH or elapsed >= QUICK_MAX or (count > 0 and elapsed >= QUICK_MIN and quiet >= QUIET)
+
 
 class Slskd:
     def __init__(self, url: str, api_key: str):
@@ -59,16 +69,17 @@ class Slskd:
         return {"version": app.get("version", {}).get("current"), "server": app.get("server")}
 
     def search(self, text: str, timeout_sec: int = 15, cancel: threading.Event | None = None,
-               on_count=None) -> list[dict]:
-        """on_count(n): 지금까지 응답한 사람 수."""
+               on_count=None, quick: bool = False) -> list[dict]:
+        """on_count(n): 지금까지 응답한 사람 수. quick: 충분히 찾으면 제한 시간을 채우지 않고 끝낸다."""
         while not _search_slots.acquire(blocking=False):
             _pause(0.3, cancel)
         try:
-            return self._search(text, timeout_sec, cancel, on_count)
+            return self._search(text, timeout_sec, cancel, on_count, quick)
         finally:
             _search_slots.release()
 
-    def _search(self, text: str, timeout_sec: int, cancel: threading.Event | None, on_count) -> list[dict]:
+    def _search(self, text: str, timeout_sec: int, cancel: threading.Event | None, on_count,
+                quick: bool = False) -> list[dict]:
         sid = str(uuid.uuid4())
         body = {
             "id": sid,
@@ -95,20 +106,25 @@ class Slskd:
 
         # slskd 의 제한 시간은 응답이 올 때마다 늘어난다. 너무 길어지면 멈추고,
         # 결과는 끝난 뒤에야 저장되므로 endedAt 이 찍힐 때까지 기다렸다가 읽는다.
-        stop_at = time.time() + timeout_sec + 10
+        started = last_new = time.time()
+        count = 0
+        stop_at = started + timeout_sec + 10
         give_up = stop_at + 15
         stopped = False
         try:
             while time.time() < give_up:
                 s = self._req("GET", f"/searches/{sid}")
+                now, n = time.time(), s.get("responseCount") or 0
+                if n > count:
+                    count, last_new = n, now
                 if on_count:
-                    on_count(s.get("responseCount") or 0)
+                    on_count(n)
                 if s.get("endedAt"):
                     break
-                if not stopped and time.time() > stop_at:
+                if not stopped and (now > stop_at or quick and _quick_done(count, now - started, now - last_new)):
                     stop()
                     stopped = True
-                _pause(1, cancel)
+                _pause(0.3, cancel)
         except Cancelled:
             stop()
             raise
