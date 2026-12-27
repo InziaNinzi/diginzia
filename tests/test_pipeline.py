@@ -368,3 +368,19 @@ def test_rekordbox_failure_keeps_song_pending(env, monkeypatch):
     monkeypatch.setattr(rekordbox_db, "add_tracks", boom)
     assert not mgr.sync_rekordbox() and mgr.rb_info["state"] == "error"
     assert len(pipeline.rekordbox_pending(env[2], {".mp3"})) == 1
+
+
+def test_second_start_opens_the_running_screen(env, monkeypatch):
+    import threading
+    from http.server import ThreadingHTTPServer
+    from autodig import server
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler(manager(env, monkeypatch, FakeApi(env[1]))))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    port, opened = httpd.server_address[1], []
+    monkeypatch.setattr(server.webbrowser, "open", opened.append)
+    monkeypatch.setattr(server, "Manager", lambda cfg: pytest.fail("두 번 켜짐"))
+    server.serve(env[0], port)
+    assert opened == [f"http://127.0.0.1:{port}"]
+    httpd.shutdown()
+    httpd.server_close()
+    assert not server.already_running(opened[0])

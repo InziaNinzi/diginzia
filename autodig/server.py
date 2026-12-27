@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import threading
 import time
+import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -402,13 +403,27 @@ def _on_console_close(fn):
     ctypes.WinDLL("kernel32").SetConsoleCtrlHandler(handler, 1)
 
 
+def already_running(url: str) -> bool:
+    """같은 주소에 autodig 가 이미 떠 있는지. Windows 는 같은 포트를 두 번 열어도 막지 않는다."""
+    try:
+        with urllib.request.urlopen(url + "/api/state", timeout=3) as r:
+            return "jobs" in json.load(r)
+    except (OSError, ValueError):
+        return False
+
+
 def serve(cfg: dict, port: int = 5031, open_browser: bool = True):
+    url = f"http://127.0.0.1:{port}"
+    if already_running(url):
+        print(f"autodig 가 이미 켜져 있어요: {url}")
+        if open_browser:
+            webbrowser.open(url)
+        return
     shutil.rmtree(PREVIEW_DIR, ignore_errors=True)  # 지난번에 들어보기만 한 파일
     mgr = Manager(cfg)
     if cfg.get("rekordbox", {}).get("auto_add", True):  # 실제 DB 를 쓰므로 화면을 켤 때만 시작한다
         threading.Thread(target=mgr._watch_rekordbox, daemon=True).start()
     httpd = ThreadingHTTPServer(("127.0.0.1", port), make_handler(mgr))
-    url = f"http://127.0.0.1:{port}"
     print(f"autodig 화면: {url}  (끄려면 이 창을 닫거나 Ctrl+C)")
     if open_browser:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
