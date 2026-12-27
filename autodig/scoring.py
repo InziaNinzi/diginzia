@@ -14,6 +14,8 @@ VERSION_WORDS = [
     "intro", "redrum", "refix",
 ]
 
+AUDIO = {"mp3", "wav", "aiff", "aif", "flac", "m4a", "aac", "alac", "ogg", "opus", "wma"}
+
 _TRACKNUM = re.compile(r"^\s*(\d{1,3}|[a-d]\d)\s*[-._)\s]\s*", re.I)
 _NONWORD = re.compile(r"[^\w\s]+", re.UNICODE)
 _SPACES = re.compile(r"\s+")
@@ -30,9 +32,10 @@ def normalize(text: str) -> str:
 
 def search_texts(query: str) -> list[str]:
     """Soulseek 은 단어를 그대로 매칭하고 '-단어' 는 제외 연산자 → 구두점 제거.
+    아포스트로피도 띄어쓰기로 바꾼다 (Don't 보다 Don t 가 결과가 많다).
     결과가 없을 때를 위해 괄호 내용을 뺀 느슨한 검색어도 함께 반환."""
     def clean(t: str) -> str:
-        t = re.sub(r"[^\w\s']+", " ", t, flags=re.UNICODE)
+        t = re.sub(r"[^\w\s]+", " ", t, flags=re.UNICODE)
         return _SPACES.sub(" ", t).strip()
     full = clean(query)
     loose = clean(re.sub(r"[\(\[][^\)\]]*[\)\]]", " ", query))
@@ -62,6 +65,7 @@ class Candidate:
     speed: int
     score: float = 0.0
     name_score: float = 0.0
+    tier: int = 0            # 0 조건에 맞음, 1 음질이 낮거나 모름, 2 다른 형식
     notes: list[str] = field(default_factory=list)
 
     @property
@@ -105,9 +109,22 @@ def passes_filter(c: Candidate, extensions: list[str], min_bitrate: int) -> bool
 
 
 def rank(query: str, cands: list[Candidate], extensions: list[str], min_bitrate: int) -> list[Candidate]:
+    """자동 선택용: 조건(확장자, 비트레이트)에 맞는 파일만."""
+    return _score(query, [c for c in cands if passes_filter(c, extensions, min_bitrate)])
+
+
+def rank_all(query: str, cands: list[Candidate], extensions: list[str], min_bitrate: int) -> list[Candidate]:
+    """화면에서 고르기용: 음원은 모두 남기고 조건에 맞는 것, 음질이 낮은 것, 다른 형식 순서로."""
+    pool = _score(query, [c for c in cands if c.extension in AUDIO and c.size >= 500_000])
+    for c in pool:
+        c.tier = 2 if c.extension not in extensions else 0 if passes_filter(c, extensions, min_bitrate) else 1
+    pool.sort(key=lambda c: c.tier)  # 같은 단계 안에서는 점수 순서가 유지된다
+    return pool
+
+
+def _score(query: str, pool: list[Candidate]) -> list[Candidate]:
     q = normalize(query)
     q_versions = version_words(q)
-    pool = [c for c in cands if passes_filter(c, extensions, min_bitrate)]
     if not pool:
         return []
 

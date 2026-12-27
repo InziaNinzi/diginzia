@@ -20,3 +20,7 @@ max_attempts = 3              # 다운로드 실패 시 다음 후보로 넘어�
 [library]
 root = "C:/Users/kimhy/Music/Music"
 rekordbox_xml = "C:/Users/kimhy/Music/Music/autodig_rekordbox.xml"
+
+[rekordbox]
+auto_add = true               # 받은 곡을 Rekordbox 에 자동으로 추가 (Rekordbox 가 꺼져 있을 때)
+playlist_folder = "Genre"     # 이 폴더 맨 위에 26.12 같은 월별 플레이리스트를 만든다

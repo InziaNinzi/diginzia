@@ -18,9 +18,10 @@ class FakeApi:
 
     def __init__(self, dl: Path, fail=(), block=False):
         self.dl, self.fail, self.block, self.calls = dl, set(fail), block, []
+        self.found = []
 
-    def search(self, text, timeout, cancel=None):
-        return []
+    def search(self, text, timeout, cancel=None, on_count=None):
+        return self.found
 
     def download(self, user, filename, size, timeout, on_progress=None, cancel=None):
         self.calls.append(user)
@@ -32,6 +33,7 @@ class FakeApi:
         d = self.dl / "dir"
         d.mkdir(parents=True, exist_ok=True)
         (d / filename.split("\\")[-1]).write_bytes(user.encode())
+        return {}
 
 
 @pytest.fixture
@@ -51,6 +53,12 @@ def env(tmp_path, monkeypatch):
            "match": {"extensions": ["mp3"], "min_bitrate": 320, "auto_threshold": 80, "max_attempts": 3},
            "library": {"root": str(lib), "rekordbox_xml": str(tmp_path / "rb.xml")}}
     return cfg, tmp_path / "dl", lib, trashed
+
+
+def found(*files):
+    """slskd 검색 응답. files: (사람, 파일 이름, 비트레이트)"""
+    return [{"username": u, "hasFreeUploadSlot": True, "files": [
+        {"filename": rf"@@{u}\dir\{n}", "size": 5_000_000, "bitRate": br, "length": 200}]} for u, n, br in files]
 
 
 def make_job(**kw):
@@ -75,7 +83,7 @@ def replace_job(lib, chosen):
 def test_replace_trashes_old_and_keeps_name(env):
     cfg, dl, lib, trashed = env
     old, job = replace_job(lib, 1)
-    assert pipeline.run_job(job, cfg, FakeApi(dl), lambda j: None) == str(old)
+    assert pipeline.run_browse(job, cfg, FakeApi(dl)) == str(old)
     assert trashed == [("Artist - Song.mp3", b"old")] and old.read_bytes() == b"b"
     assert [e["dest"] for e in pipeline.read_history()] == [str(old)]
     assert len(list((lib / "25.07").iterdir())) == 1
@@ -85,7 +93,7 @@ def test_failed_replace_keeps_old_and_tries_only_chosen(env):
     cfg, dl, lib, trashed = env
     old, job = replace_job(lib, 1)
     api = FakeApi(dl, fail=["b"])
-    assert pipeline.run_job(job, cfg, api, lambda j: None) is None
+    assert pipeline.run_browse(job, cfg, api) is None
     assert api.calls == ["b"] and old.read_bytes() == b"old" and not trashed and job.state == "failed"
 
 
@@ -93,7 +101,7 @@ def test_never_trashes_outside_library(env, tmp_path):
     cfg, dl, lib, trashed = env
     outside = tmp_path / "outside.mp3"
     outside.write_bytes(b"x")
-    pipeline.run_job(make_job(replaces=str(outside), chosen=1), cfg, FakeApi(dl), lambda j: None)
+    pipeline.run_browse(make_job(replaces=str(outside), chosen=1), cfg, FakeApi(dl))
     assert outside.exists() and not trashed
 
 
@@ -119,15 +127,14 @@ def put(mgr, job):
 def test_cancel_running_queued_and_choosing(env, monkeypatch):
     api = FakeApi(env[1], block=True)
     mgr = manager(env, monkeypatch, api)
-    running, queued = put(mgr, make_job()), put(mgr, make_job())
+    running, queued = put(mgr, make_job(chosen=0)), put(mgr, make_job(chosen=0))
     wait_state(running, "downloading")
     mgr.cancel(queued.id)
     assert queued.state == "cancelled"
     mgr.cancel(running.id)
     wait_state(running, "cancelled")
-    choosing = make_job()
-    choosing.ranked[0].score = 10
-    put(mgr, choosing)
+    api.found = found(("x", "Artist - Song.mp3", 320))
+    choosing = put(mgr, pipeline.Job(query="Artist - Song"))
     wait_state(choosing, "choosing")
     mgr.cancel(choosing.id)
     wait_state(choosing, "cancelled")
@@ -138,13 +145,13 @@ def test_remove_stops_download_and_retry_replaces(env, monkeypatch):
     cfg, dl, lib, trashed = env
     api = FakeApi(dl, block=True)
     mgr = manager(env, monkeypatch, api)
-    job = put(mgr, make_job())
+    job = put(mgr, make_job(chosen=0))
     wait_state(job, "downloading")
     mgr.remove(job.id)
     wait_state(job, "cancelled")
     assert job.id not in mgr.jobs
     api.block = False
-    job2 = put(mgr, make_job())
+    job2 = put(mgr, make_job(chosen=0))
     wait_state(job2, "done")
     mgr.retry(job2.id, 2)
     wait_state(job2, "done")
@@ -215,3 +222,122 @@ def test_long_search_is_stopped_before_reading(monkeypatch):
     api = FakeSearch()
     assert api.search("Artist Song", -10) == [{"username": "u"}]  # 제한 시간이 바로 지나게
     assert api.deleted
+
+
+def test_browse_shows_every_audio_format_without_downloading(env, monkeypatch):
+    api = FakeApi(env[1])
+    api.found = found(("w", "Artist - Song.wav", None), ("low", "Artist - Song.mp3", 128), ("j", "cover.jpg", None),
+                      ("hi", "Artist - Song.mp3", 320), ("v", "Artist - Song.mp3", None))
+    mgr = manager(env, monkeypatch, api)
+    job = mgr.add("Artist - Song")
+    wait_state(job, "choosing")
+    got = [(c["user"], c["tier"]) for c in job.to_dict()["candidates"]]
+    assert got[0] == ("hi", 0) and got[-1] == ("w", 2) and {u for u, t in got if t == 1} == {"low", "v"}
+    assert not api.calls and len(got) == 4
+    # 고르기를 기다리는 동안 다른 검색이 막히지 않는다 (작업자 1명)
+    other = mgr.add("Artist - Song")
+    wait_state(other, "choosing")
+    mgr.pick(job.id, [u for u, _ in got].index("low"))
+    wait_state(job, "done")
+    assert api.calls == ["low"] and Path(job.dest).read_bytes() == b"low"
+
+
+def test_failed_pick_does_not_take_another_file(env, monkeypatch):
+    api = FakeApi(env[1], fail=["a"])
+    mgr = manager(env, monkeypatch, api)
+    job = put(mgr, make_job(chosen=0))
+    wait_state(job, "failed")
+    assert api.calls == ["a"] and job.to_dict()["candidates"][0]["tried"]
+
+
+def test_preview_is_reused_and_removed(env, monkeypatch, tmp_path):
+    from autodig import server
+    monkeypatch.setattr(server, "PREVIEW_DIR", tmp_path / "preview")
+    monkeypatch.setattr(organize, "inspect", lambda p: {"broken": False, "artist": None, "title": None})
+    cfg, dl, lib, _ = env
+    api = FakeApi(dl)
+    mgr = manager(env, monkeypatch, api)
+    job = make_job(state="choosing")
+    mgr.jobs[job.id] = job
+    mgr.preview(job.id, 1)
+    assert job.previews[1].done.wait(5) and job.previews[1].state == "ready"
+    assert not list(lib.rglob("*.mp3")) and not pipeline.read_history()  # 듣기만 해서는 저장하지 않는다
+    with mgr.preview_path(job.id, 1).open("rb"):  # 재생 중에 받아도 된다
+        mgr.pick(job.id, 1)
+        wait_state(job, "done")
+    assert api.calls == ["b"] and Path(job.dest).read_bytes() == b"b"
+    temp = job.previews[1].path
+    mgr.remove(job.id)
+    assert not temp.exists() and Path(job.dest).exists()
+
+
+def test_new_preview_stops_the_loading_one(env, monkeypatch, tmp_path):
+    from autodig import server
+    monkeypatch.setattr(server, "PREVIEW_DIR", tmp_path / "preview")
+    api = FakeApi(env[1], block=True)
+    mgr = manager(env, monkeypatch, api)
+    job = make_job(state="choosing")
+    mgr.jobs[job.id] = job
+    mgr.preview(job.id, 0)
+    mgr.preview(job.id, 1)
+    assert job.previews[0].done.wait(5) and job.previews[0].state == "failed"
+    mgr.preview_stop(job.id, 1)
+    assert job.previews[1].done.wait(5)
+
+
+def test_searches_wait_for_a_free_slot(monkeypatch):
+    import threading
+    now, most, lock = [0], [0], threading.Lock()
+
+    def slow(self, *a):
+        with lock:
+            now[0] += 1
+            most[0] = max(most[0], now[0])
+        time.sleep(0.05)
+        with lock:
+            now[0] -= 1
+        return []
+
+    monkeypatch.setattr(Slskd, "_search", slow)
+    ts = [threading.Thread(target=Slskd("http://x", "k").search, args=("a",)) for _ in range(6)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert most[0] == 2
+
+
+def test_apostrophe_becomes_space():
+    assert scoring.search_texts("Fred again.. - Don't Judge Me") == ["Fred again Don t Judge Me"]
+
+
+def test_rekordbox_waits_then_adds_once(env, monkeypatch):
+    from autodig import rekordbox_db
+    cfg, dl, lib, _ = env
+    mgr = manager(env, monkeypatch, FakeApi(dl))
+    song = lib / "26.12" / "A - B.mp3"
+    song.parent.mkdir()
+    song.write_bytes(b"x")
+    pipeline.append_history({"time": "2026-12-27 10:00:00", "query": "q", "dest": str(song)})
+    pipeline.append_history({"time": "2026-12-27 10:00:00", "query": "q", "dest": str(lib / "26.12" / "gone.mp3")})
+    calls, on = [], [True]
+    monkeypatch.setattr(rekordbox_db, "running", lambda: on[0])
+    monkeypatch.setattr(rekordbox_db, "add_tracks", lambda items, *a: calls.append(items))
+    assert mgr.sync_rekordbox() and mgr.rb_info["state"] == "waiting" and not calls
+    on[0] = False
+    assert mgr.sync_rekordbox() and calls == [[rekordbox_db.Item(song, "26.12")]]
+    assert mgr.sync_rekordbox() and len(calls) == 1 and mgr.rb_info["pending"] == 0
+
+
+def test_rekordbox_failure_keeps_song_pending(env, monkeypatch):
+    from autodig import rekordbox_db
+    mgr = manager(env, monkeypatch, FakeApi(env[1]))
+    song = env[2] / "25.07" / "A.mp3"
+    song.write_bytes(b"x")
+    pipeline.append_history({"time": "2026-12-27 10:00:00", "query": "q", "dest": str(song)})
+    monkeypatch.setattr(rekordbox_db, "running", lambda: False)
+
+    def boom(*a):
+        raise rekordbox_db.RekordboxError("x")
+
+    monkeypatch.setattr(rekordbox_db, "add_tracks", boom)
+    assert not mgr.sync_rekordbox() and mgr.rb_info["state"] == "error"
+    assert len(pipeline.rekordbox_pending(env[2], {".mp3"})) == 1

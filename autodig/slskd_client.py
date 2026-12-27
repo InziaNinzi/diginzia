@@ -28,6 +28,10 @@ def _pause(sec: float, cancel: threading.Event | None):
         raise Cancelled()
 
 
+# slskd 는 검색을 두 개씩만 실행한다. 더 보내면 기다리는 동안 우리 제한 시간이 지나 결과를 잃는다.
+_search_slots = threading.Semaphore(2)
+
+
 class Slskd:
     def __init__(self, url: str, api_key: str):
         self.base = url.rstrip("/") + "/api/v0"
@@ -54,14 +58,24 @@ class Slskd:
         app = self._req("GET", "/application") or {}
         return {"version": app.get("version", {}).get("current"), "server": app.get("server")}
 
-    def search(self, text: str, timeout_sec: int = 15, cancel: threading.Event | None = None) -> list[dict]:
+    def search(self, text: str, timeout_sec: int = 15, cancel: threading.Event | None = None,
+               on_count=None) -> list[dict]:
+        """on_count(n): 지금까지 응답한 사람 수."""
+        while not _search_slots.acquire(blocking=False):
+            _pause(0.3, cancel)
+        try:
+            return self._search(text, timeout_sec, cancel, on_count)
+        finally:
+            _search_slots.release()
+
+    def _search(self, text: str, timeout_sec: int, cancel: threading.Event | None, on_count) -> list[dict]:
         sid = str(uuid.uuid4())
         body = {
             "id": sid,
             "searchText": text,
             "searchTimeout": timeout_sec * 1000,
-            "responseLimit": 200,
-            "fileLimit": 5000,
+            "responseLimit": 1000,
+            "fileLimit": 20000,
             "filterResponses": True,
         }
         give_up = time.time() + 120
@@ -86,7 +100,10 @@ class Slskd:
         stopped = False
         try:
             while time.time() < give_up:
-                if self._req("GET", f"/searches/{sid}").get("endedAt"):
+                s = self._req("GET", f"/searches/{sid}")
+                if on_count:
+                    on_count(s.get("responseCount") or 0)
+                if s.get("endedAt"):
                     break
                 if not stopped and time.time() > stop_at:
                     stop()

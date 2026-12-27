@@ -12,6 +12,7 @@ from rapidfuzz import fuzz
 from .scoring import normalize, split_path
 
 AUDIO_EXT = {".mp3", ".flac", ".wav", ".aiff", ".aif", ".m4a"}
+_TRACK_PREFIX = re.compile(r"^\s*(\d{1,3}\s*[-.)_]|0\d\s)\s*")  # '01 ', '12 - ', '3.' (21 Savage 는 그대로)
 _BAD = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 
@@ -79,10 +80,12 @@ def clean_name(path: Path, query: str) -> str:
     info = inspect(path)
     if info["artist"] and info["title"]:
         stem = f"{info['artist']} - {info['title']}"
-    else:
-        stem = query.strip()
+    else:  # 태그가 없으면 '아티스트 - 제목' 꼴인 원래 파일 이름, 그것도 아니면 검색어
+        name = _TRACK_PREFIX.sub("", path.stem).strip()
+        stem = name if " - " in name else query.strip()
     stem = _BAD.sub("", stem).strip(" .")
-    return stem[:180] + path.suffix.lower()
+    ext = path.suffix.lower()
+    return stem[:180] + (".aiff" if ext == ".aif" else ext)
 
 
 def unique_path(dest: Path) -> Path:

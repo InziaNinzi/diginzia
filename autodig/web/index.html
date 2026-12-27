@@ -13,6 +13,7 @@
     font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body { margin: 0; background: var(--bg); color: var(--text); font-size: 14px; }
   button { font: inherit; color: inherit; cursor: pointer; }
   .wrap { max-width: 1280px; margin: 0 auto; padding: 20px 24px 120px; }
@@ -21,13 +22,15 @@
   .pill { white-space: nowrap; }
   @media (max-width: 640px) {
     .wrap { padding: 14px 12px 110px; }
-    #xmlinfo { display: none; }
-    .search-row { flex-direction: column; align-items: stretch; }
+        .search-row { flex-direction: column; align-items: stretch; }
     textarea#q { width: 100%; flex: none; }
     .go { width: 100%; }
     .track { grid-template-columns: 34px 1fr auto; }
     .player { padding: 8px 12px; gap: 8px; }
     .player .now, #preveal { display: none; }
+    .cand { grid-template-columns: 34px 1fr auto; }
+    .cand .fmt { grid-column: 2; grid-row: 2; justify-self: start; }
+    .cand .get { grid-column: 3; grid-row: 1; }
   }
   .logo { font-weight: 800; font-size: 20px; letter-spacing: -.02em; }
   .logo b { color: var(--accent); }
@@ -85,12 +88,17 @@
   .log { margin-top: 8px; font-size: 12px; color: var(--faint); line-height: 1.6; }
 
   .cands { margin-top: 10px; border-top: 1px solid var(--line); }
-  .cand { display: grid; grid-template-columns: 44px 1fr auto; gap: 10px; align-items: center; padding: 8px 4px;
-          border-bottom: 1px solid var(--line); cursor: pointer; border-radius: 6px; }
+  .cand { display: grid; grid-template-columns: 34px 1fr auto auto; gap: 10px; align-items: center; padding: 8px 4px;
+          border-bottom: 1px solid var(--line); border-radius: 6px; }
   .cand:hover { background: var(--panel2); }
-  .cand.tried { opacity: .45; }
-  .score { font-weight: 800; font-size: 15px; text-align: center; }
-  .s-hi { color: var(--ok); } .s-mid { color: var(--warn); } .s-lo { color: var(--bad); }
+  .cand.playing { background: #ff5a3614; }
+  .fmt { font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 6px; white-space: nowrap; }
+  .t0 .fmt { background: #3ddc9722; color: var(--ok); }
+  .t1 .fmt { background: #ffc14d22; color: var(--warn); }
+  .t2 .fmt { background: #ffffff10; color: var(--dim); }
+  .t2 .cname { color: var(--dim); }
+  .play.load { font-size: 10px; color: var(--accent2); border-color: var(--accent); padding: 0; }
+  .play:disabled { opacity: .3; cursor: default; border-color: var(--line); color: inherit; }
   .cname { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cmeta { font-size: 11px; color: var(--faint); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cmeta .w { color: var(--warn); }
@@ -123,22 +131,22 @@
     <div class="logo">auto<b>dig</b></div>
     <span class="pill"><span class="dot" id="sdot"></span><span id="stext">연결 확인 중</span></span>
     <div class="spacer"></div>
-    <span class="pill" id="xmlinfo">rekordbox.xml</span>
-    <button class="ghost" id="xmlbtn" title="Music 폴더 전체로 rekordbox.xml 다시 만들기">XML 갱신</button>
+    <span class="pill" id="rbinfo" hidden><span class="dot" id="rbdot"></span><span id="rbtext"></span></span>
+    <button class="ghost" id="xmlbtn" title="Rekordbox에 직접 넣지 못할 때 쓰는 가져오기용 파일을 다시 만듭니다">XML 갱신</button>
   </header>
 
   <section class="search">
     <div class="search-row">
       <textarea id="q" rows="1" placeholder="노래 이름 입력 후 Enter  ·  예) Reform (IT) - Sick Bounce" autofocus></textarea>
-      <button class="go" id="go">받기</button>
+      <button class="go" id="go">검색</button>
     </div>
-    <div class="hint">여러 곡은 한 줄에 하나씩 붙여넣기 · Shift+Enter 줄바꿈 · 리믹스를 원하면 리믹스 이름까지 적기 · 이번 달 폴더에 저장</div>
+    <div class="hint">▶ 로 들어보고 받기 · 받은 곡은 이번 달 폴더와 Rekordbox 플레이리스트에 들어갑니다 · 여러 곡은 한 줄에 하나씩</div>
     <div class="err" id="err"></div>
   </section>
 
   <div class="cols">
     <div class="col">
-      <h2>진행 <span class="n" id="jobn"></span><span class="spacer"></span><button class="ghost" id="clear">끝난 항목 지우기</button></h2>
+      <h2>검색 결과 <span class="n" id="jobn"></span><span class="spacer"></span><button class="ghost" id="clear">끝난 항목 지우기</button></h2>
       <div id="jobs"></div>
     </div>
     <div class="col">
@@ -153,6 +161,7 @@
   <button class="ghost" id="pclose">✕</button>
   <div class="now" id="pnow"></div>
   <audio id="audio" controls></audio>
+  <button class="btn pri" id="pget" hidden>받기</button>
   <button class="ghost" id="preveal">폴더 열기</button>
 </div>
 <div class="toast" id="toast"></div>
@@ -164,8 +173,13 @@ const fmtLen = s => s ? `${Math.floor(s/60)}:${String(Math.round(s%60)).padStart
 const fmtMB = b => b ? (b/1048576).toFixed(1) + "MB" : "";
 let openCands = new Set();       // 후보 목록을 펼친 job id
 let lastDone = new Set();
+let rbLast = null;
 let library = [];
-let playing = null;
+let playing = null;              // 재생 중인 파일 경로 또는 "미리:작업:번호"
+let wanted = null;               // 다 받으면 바로 재생할 미리 듣기 {job, i, name}
+let more = new Map();            // 작업별로 보여주는 후보 수
+const FIRST = 12;
+const pkey = (job, i) => `미리:${job}:${i}`;
 
 async function api(path, body) {
   const r = await fetch(path, body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
@@ -183,7 +197,7 @@ async function submit() {
   try {
     await api("/api/jobs", {queries: lines});
     $("#q").value = ""; autosize();
-    toast(`${lines.length}곡 추가`);
+    toast(`${lines.length}곡 검색`);
     poll();
   } catch (e) { $("#err").textContent = e.message; }
 }
@@ -193,29 +207,43 @@ $("#q").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey 
 $("#go").onclick = submit;
 
 // ---------- 진행 ----------
-function scoreCls(s) { return s >= 80 ? "s-hi" : s >= 60 ? "s-mid" : "s-lo"; }
-function candHTML(job) {
-  return `<div class="cands">` + job.candidates.map(c => `
-    <div class="cand ${c.tried ? "tried" : ""}" data-job="${job.id}" data-i="${c.i}" data-mode="${job.state === "choosing" ? "pick" : "retry"}">
-      <div class="score ${scoreCls(c.score)}">${Math.round(c.score)}</div>
+function fmtLabel(c) {
+  if (c.ext !== "mp3") return c.ext.toUpperCase();
+  return c.bitrate ? `MP3 ${c.bitrate}` : "MP3 ?";
+}
+function playBtn(j, c) {
+  const p = c.preview, at = `data-job="${j.id}" data-i="${c.i}"`;
+  if (!c.playable) return `<button class="play" disabled title="이 형식은 브라우저에서 재생할 수 없어요">▶</button>`;
+  if (p && p.state === "loading") return `<button class="play load" data-act="pstop" ${at} title="${esc(p.message)} · 누르면 멈춤">${p.progress ? p.progress + "%" : "…"}</button>`;
+  const on = playing === pkey(j.id, c.i);
+  return `<button class="play" data-act="preview" ${at} data-name="${esc(c.name)}" title="미리 듣기">${on ? "❚❚" : "▶"}</button>`;
+}
+function candHTML(j) {
+  const n = more.get(j.id) || FIRST, left = j.candidates.length - n;
+  const act = j.state === "choosing" ? "pick" : "retry";
+  const busy = !["choosing", "done", "failed", "skipped", "cancelled"].includes(j.state);
+  return `<div class="cands">` + j.candidates.slice(0, n).map(c => `
+    <div class="cand t${c.tier} ${playing === pkey(j.id, c.i) ? "playing" : ""}">
+      ${playBtn(j, c)}
       <div style="min-width:0">
-        <div class="cname">${esc(c.name)}</div>
-        <div class="cmeta">${c.bitrate || "-"}kbps · ${fmtLen(c.length)} · ${fmtMB(c.size)} · ${c.free ? "바로 받기 가능" : "대기 " + c.queue} · ${esc(c.user)}
-          ${c.notes.length ? ` · <span class="w">⚠ ${esc(c.notes.join(", "))}</span>` : ""}${c.tried ? " · 시도함" : ""}</div>
+        <div class="cname" title="${esc(c.folder + " / " + c.name)}">${esc(c.name)}</div>
+        <div class="cmeta">${fmtLen(c.length)} · ${fmtMB(c.size)} · ${c.free ? "바로 받기 가능" : "대기 " + c.queue} · ${esc(c.user)}${c.notes.length ? ` · <span class="w">${esc(c.notes.join(", "))}</span>` : ""}${c.preview && c.preview.state === "failed" ? ` · <span class="w">미리 듣기 실패: ${esc(c.preview.message)}</span>` : ""}${c.tried ? " · 받아봄" : ""}</div>
       </div>
-      <button class="btn ${job.state === "choosing" ? "pri" : ""}">받기</button>
-    </div>`).join("") + `</div>`;
+      <span class="fmt">${fmtLabel(c)}</span>
+      <button class="btn get ${c.tier === 0 ? "pri" : ""}" data-act="${act}" data-job="${j.id}" data-i="${c.i}" ${busy ? "disabled" : ""}>받기</button>
+    </div>`).join("") + `</div>` + (left > 0 || j.hidden && left <= 0 ? `<div class="actions">${left > 0
+      ? `<button class="btn" data-act="more" data-job="${j.id}">${left}개 더 보기</button>` : `<span class="msg" style="margin:0">이 밖에 ${j.hidden}개가 더 있어요. 단어를 더 적으면 좁혀집니다.</span>`}</div>` : "");
 }
 function jobHTML(j) {
   const busy = ["searching", "verifying", "queued"].includes(j.state);
   const showBar = busy || j.state === "downloading";
-  const showCands = j.state === "choosing" || openCands.has(j.id);
+  const showCands = j.state === "choosing" || j.state === "failed" || openCands.has(j.id);
   let actions = "";
-  if (j.state === "choosing") actions = `<button class="btn" data-act="skip" data-job="${j.id}">건너뛰기</button>`;
+  if (j.state === "choosing") actions = `<button class="btn" data-act="again" data-job="${j.id}" data-q="${esc(j.query)}">다시 검색</button>`;
   if (j.state === "done") actions = `<button class="btn" data-act="play" data-path="${esc(j.dest)}">▶ 들어보기</button>
       <button class="btn" data-act="reveal" data-path="${esc(j.dest)}">폴더 열기</button>
       <button class="btn" data-act="toggle" data-job="${j.id}">${openCands.has(j.id) ? "후보 접기" : "다른 파일로 바꾸기"}</button>` + (openCands.has(j.id) ? `<span class="msg" style="margin:0;align-self:center">새 파일을 받으면 지금 파일은 휴지통으로 갑니다</span>` : "");
-  if (["failed", "skipped", "cancelled"].includes(j.state)) actions = j.candidates.length
+  if (["failed", "skipped", "cancelled"].includes(j.state)) actions = j.candidates.length && j.state !== "failed"
       ? `<button class="btn" data-act="toggle" data-job="${j.id}">${openCands.has(j.id) ? "후보 접기" : "다른 후보 고르기"}</button>`
       : `<button class="btn" data-act="again" data-job="${j.id}" data-q="${esc(j.query)}">다시 검색</button>`;
   if (["queued", "searching", "downloading"].includes(j.state))
@@ -241,34 +269,44 @@ async function poll() {
   $("#sdot").className = "dot " + (s.slskd.ok ? "ok" : "bad");
   $("#stext").textContent = s.slskd.message + (s.slskd.ok && s.slskd.warn ? " · 포트 막힘" : "");
   $("#stext").title = s.slskd.warn ? `검색 결과가 적게 나올 수 있어요: ${s.slskd.warn}` : "";
-  $("#xmlinfo").textContent = s.xml.time ? `rekordbox.xml ${s.xml.count}곡 · ${s.xml.time}` : "rekordbox.xml";
+  $("#rbinfo").hidden = !s.rekordbox.message;
+  $("#rbtext").textContent = s.rekordbox.message.length > 60 ? s.rekordbox.message.slice(0, 60) + "…" : s.rekordbox.message;
+  $("#rbinfo").title = s.rekordbox.message;
+  $("#rbdot").className = "dot " + ({ok: "ok", error: "bad"}[s.rekordbox.state] || "");
+  if (rbLast && rbLast !== s.rekordbox.state + s.rekordbox.pending) loadLibrary();
+  rbLast = s.rekordbox.state + s.rekordbox.pending;
+  if (wanted) {
+    const c = s.jobs.find(j => j.id === wanted.job)?.candidates[wanted.i];
+    if (!c || c.preview?.state === "failed") wanted = null;
+    else if (c.preview?.state === "ready") { const w = wanted; wanted = null; playPreview(w.job, w.i, w.name); }
+  }
   const active = s.jobs.filter(j => !["done", "failed", "skipped", "cancelled"].includes(j.state)).length;
-  $("#jobn").textContent = s.jobs.length ? `${active}개 진행 / ${s.jobs.length}` : "";
+  $("#jobn").textContent = s.jobs.length ? s.jobs.length + "곡" : "";
   // 선택 패널 안에서 조작 중이면 다시 그리지 않음 (클릭이 끊기지 않게)
   const html = s.jobs.length ? s.jobs.map(jobHTML).join("") : `<div class="empty">위에 노래 이름을 입력하면 여기서 진행 상황을 볼 수 있어요</div>`;
   if ($("#jobs")._html !== html) { $("#jobs").innerHTML = html; $("#jobs")._html = html; }
   const done = new Set(s.jobs.filter(j => j.state === "done").map(j => j.id));
   if ([...done].some(id => !lastDone.has(id))) loadLibrary();
   lastDone = done;
-  const choosing = s.jobs.filter(j => j.state === "choosing").length;
-  document.title = choosing ? `(${choosing}) 선택 필요 · autodig` : active ? `${active}곡 진행 중 · autodig` : "autodig";
+  const choosing = s.jobs.filter(j => j.state === "choosing").length, working = active - choosing;
+  document.title = working ? `${working}곡 진행 중 · autodig` : choosing ? `(${choosing}) 고르기 · autodig` : "autodig";
 }
 
 $("#jobs").addEventListener("click", async e => {
-  const cand = e.target.closest(".cand");
   try {
-    if (cand) {
-      const id = cand.dataset.job, i = +cand.dataset.i;
-      if (cand.dataset.mode === "pick") await api(`/api/jobs/${id}/pick`, {index: i});
-      else { openCands.delete(id); await api(`/api/jobs/${id}/retry`, {index: i}); }
-      return poll();
-    }
     const b = e.target.closest("[data-act]"); if (!b) return;
-    const id = b.dataset.job;
+    const id = b.dataset.job, i = +b.dataset.i;
     switch (b.dataset.act) {
+      case "pick": case "retry": openCands.delete(id); wanted = null; await api(`/api/jobs/${id}/${b.dataset.act}`, {index: i}); break;
+      case "preview":
+        if (playing === pkey(id, i)) { stopPlay(); break; }
+        $("#audio").pause();
+        wanted = {job: id, i, name: b.dataset.name};
+        await api(`/api/jobs/${id}/preview`, {index: i}); break;
+      case "pstop": wanted = null; await api(`/api/jobs/${id}/preview-stop`, {index: i}); break;
+      case "more": more.set(id, 1000); break;
       case "cancel": await api(`/api/jobs/${id}/cancel`, {}); break;
-      case "skip": await api(`/api/jobs/${id}/pick`, {index: null}); break;
-      case "remove": await api(`/api/jobs/${id}/remove`, {}); break;
+      case "remove": if (playing?.startsWith(`미리:${id}:`)) stopPlay(); await api(`/api/jobs/${id}/remove`, {}); break;
       case "toggle": openCands.has(id) ? openCands.delete(id) : openCands.add(id); $("#jobs")._html = null; break;
       case "again": await api(`/api/jobs/${id}/remove`, {}); await api("/api/jobs", {queries: [b.dataset.q]}); break;
       case "play": play(b.dataset.path); break;
@@ -290,9 +328,9 @@ function renderLibrary() {
       <button class="play" data-act="play" data-path="${esc(t.dest)}" ${t.exists ? "" : "disabled"}>${playing === t.dest ? "❚❚" : "▶"}</button>
       <div style="min-width:0">
         <div class="tname" title="${esc(t.dest)}">${esc(t.name)}</div>
-        <div class="tsub">${esc(t.time)} · ${t.exists ? "" : "파일 없음 · "}점수 ${t.score} · ${esc(t.user)}</div>
+        <div class="tsub">${esc(t.time)} · ${t.exists ? "" : "파일 없음 · "}${esc(t.user)}</div>
       </div>
-      <span class="tag" title="저장된 폴더">${esc(t.folder)}</span>
+      <span class="tag" title="${t.rekordbox ? "Rekordbox 플레이리스트에 넣음" : "폴더에만 있음"}">${esc(t.folder)}${t.rekordbox ? " · RB ✓" : ""}</span>
       <button class="ghost" data-act="reveal" data-path="${esc(t.dest)}" ${t.exists ? "" : "disabled"} title="탐색기에서 보기">📂</button>
     </div>`).join("") : `<div class="empty">${library.length ? "검색 결과 없음" : "아직 받은 곡이 없어요"}</div>`;
 }
@@ -305,18 +343,32 @@ $("#lib").addEventListener("click", async e => {
   } catch (err) { toast(err.message); }
 });
 // ---------- 재생 ----------
-function play(path) {
+function start(key, src, title, picked) {
   const a = $("#audio");
-  if (playing === path && !a.paused) { a.pause(); playing = null; renderLibrary(); return; }
-  playing = path;
-  a.src = "/audio?path=" + encodeURIComponent(path);
-  a.play();
-  $("#pnow").textContent = path.split(/[\\/]/).pop().replace(/\.[^.]+$/, "");
+  playing = key;
+  a.src = src;
+  a.play().catch(() => toast("재생하지 못했어요"));
+  $("#pnow").textContent = title.replace(/\.[^.]+$/, "");
+  $("#pget").hidden = !picked;
+  $("#pget").onclick = picked;
+  $("#preveal").hidden = !!picked;
   $("#player").classList.add("on");
   renderLibrary();
 }
-$("#audio").addEventListener("ended", () => { playing = null; renderLibrary(); });
-$("#pclose").onclick = () => { $("#audio").pause(); playing = null; $("#player").classList.remove("on"); renderLibrary(); };
+function stopPlay() { $("#audio").pause(); playing = null; renderLibrary(); }
+function play(path) {
+  if (playing === path && !$("#audio").paused) return stopPlay();
+  start(path, "/audio?path=" + encodeURIComponent(path), path.split(/[\\/]/).pop(), null);
+}
+function playPreview(job, i, name) {
+  start(pkey(job, i), `/preview?job=${job}&i=${i}`, name, () => {
+    const b = $(`#jobs .get[data-job="${job}"][data-i="${i}"]`);
+    $("#pget").hidden = true;
+    if (b) b.click(); else toast("이미 받았거나 목록에서 지운 곡이에요");
+  });
+}
+$("#audio").addEventListener("ended", stopPlay);
+$("#pclose").onclick = () => { stopPlay(); $("#player").classList.remove("on"); };
 $("#preveal").onclick = () => playing && api("/api/reveal", {path: playing});
 $("#xmlbtn").onclick = async () => { $("#xmlbtn").disabled = true; try { const r = await api("/api/xml", {}); toast(`rekordbox.xml ${r.count}곡`); } finally { $("#xmlbtn").disabled = false; poll(); } };
 

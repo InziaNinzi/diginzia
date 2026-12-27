@@ -10,12 +10,14 @@ Soulseek(slskd)에서 곡을 찾아 받고, 월별 폴더(`26.12`)에 정리하�
 - `autodig/pipeline.py`: 한 곡 처리 엔진. CLI와 웹이 함께 쓰므로 다운로드 로직은 여기에만 둔다.
 - `autodig/scoring.py`: 검색어 정리, 후보 점수
 - `autodig/organize.py`: 파일 검사, 이름 정리, 이동
+- `autodig/rekordbox_db.py`: 받은 곡을 Rekordbox `master.db`에 추가 (백업, 확인, 되돌리기 포함)
 - `autodig/rekordbox_xml.py`: XML 생성
 - `autodig/slskd_client.py`: slskd REST API
 - `autodig/upnp.py`: 공유기에 slskd 수신 포트 열기 (1시간 임대, 켜져 있는 동안 갱신)
 - `autodig/server.py`, `autodig/web/index.html`: 로컬 웹 화면
 
 ## 주의
+- Rekordbox `master.db`는 `rekordbox_db.add_tracks`로만 쓴다. 곡과 플레이리스트를 더하기만 하고, 시험은 `[rekordbox] db_dir`에 사본을 지정해서 한다.
 - `config.toml`과 `slskd-data/`에는 API 키와 Soulseek 비밀번호가 있다. 커밋하거나 출력하지 않는다.
 - `C:\Users\kimhy\Music\Music`은 실제 음악 라이브러리다. 테스트는 임시 폴더에서 한다.
 - Soulseek는 처음 보는 아이디로 로그인하면 계정을 새로 만든다. 예시 계정으로 slskd를 켜지 않는다.

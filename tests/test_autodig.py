@@ -110,3 +110,12 @@ def test_batch_one_song_per_line(tmp_path):
     f = tmp_path / "wants.txt"
     f.write_text("# 메모\nReform - Sick Bounce\n\ntechno | Artist - Song\n", encoding="utf-8")
     assert cli.parse_batch(f) == ["Reform - Sick Bounce", "Artist - Song"]
+
+
+def test_untagged_name_uses_original_file_name(monkeypatch):
+    monkeypatch.setattr(organize, "inspect", lambda p: {"artist": None, "title": None})
+    name = lambda f: organize.clean_name(Path(f), "my query")
+    assert name("01 - A - B (C Remix).wav") == "A - B (C Remix).wav"
+    assert name("21 Savage - Song.MP3") == "21 Savage - Song.mp3"
+    assert name("06 TAKA.mp3") == "my query.mp3"
+    assert name("A - B.aif") == "A - B.aiff"

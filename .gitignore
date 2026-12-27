@@ -5,3 +5,4 @@ slskd-data/
 history.jsonl
 __pycache__/
 .pytest_cache/
+rekordbox-backup/
