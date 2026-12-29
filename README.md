@@ -1,9 +1,9 @@
-# autodig
+# DigInzia
 
 노래 이름을 입력하면 Soulseek에서 찾아 **들어보고, 골라 받고, 월별 폴더에 정리**해 주는 Windows 프로그램입니다. Rekordbox를 쓰면 플레이리스트에도 자동으로 넣어 줍니다.
 
 > **먼저 알아둘 두 가지**
-> 1. **SoulseekQt는 켜 둘 필요가 없습니다.** autodig가 직접 접속합니다. 같은 아이디를 쓴다면 SoulseekQt를 **꺼야** 합니다.
+> 1. **SoulseekQt는 켜 둘 필요가 없습니다.** DigInzia가 직접 접속합니다. 같은 아이디를 쓴다면 SoulseekQt를 **꺼야** 합니다.
 > 2. **Rekordbox는 껐다 켜야 새 곡이 보입니다.** 켜져 있는 동안에는 추가되지 않습니다.
 
 ## 1. 준비물
@@ -15,11 +15,11 @@ Python 같은 다른 프로그램은 필요 없습니다.
 
 ## 2. 내려받아 켜기
 1. GitHub에 로그인하고, 메일로 온 저장소 초대를 수락합니다.
-2. 이 페이지 오른쪽 **Releases**에서 최신 버전을 열고 **`autodig.zip`** 을 받습니다.
+2. 이 페이지 오른쪽 **Releases**에서 최신 버전을 열고 **`diginzia.zip`** 을 받습니다.
    초록색 **Code → Download ZIP**은 소스 코드라 실행되지 않습니다.
 3. zip을 마우스 오른쪽 버튼으로 눌러 **압축 풀기**를 합니다. 압축 파일 안에서 바로 실행하면 켜지지 않습니다.
-4. 풀린 `autodig` 폴더를 계속 둘 곳(예: `문서`)으로 옮깁니다. 나중에 옮기면 바탕화면 아이콘이 끊깁니다.
-5. `autodig.exe`를 더블클릭합니다. 5~10초 뒤 브라우저에 화면이 열립니다.
+4. 풀린 `diginzia` 폴더를 계속 둘 곳(예: `문서`)으로 옮깁니다. 나중에 옮기면 바탕화면 아이콘이 끊깁니다.
+5. `diginzia.exe`를 더블클릭합니다. 5~10초 뒤 브라우저에 화면이 열립니다.
 
 처음 켤 때 Windows가 물어볼 수 있습니다.
 - **"Windows의 PC 보호"**: 서명이 없는 프로그램이라 나옵니다. **추가 정보 → 실행**을 누릅니다.
@@ -40,12 +40,12 @@ Python 같은 다른 프로그램은 필요 없습니다.
 
 ## 4. SoulseekQt는 켜야 하나요, 꺼야 하나요?
 
-| autodig에 넣은 아이디 | SoulseekQt |
+| DigInzia에 넣은 아이디 | SoulseekQt |
 |---|---|
 | SoulseekQt와 **같은** 아이디 | **꺼야 합니다.** 한 아이디는 한 곳에서만 접속됩니다. |
 | **다른** 아이디 | 켜도 되고 꺼도 됩니다. |
 
-SoulseekQt는 창을 닫아도 작업 표시줄 오른쪽 아래(시계 옆 `^`)에 남아 있을 수 있습니다. 그 아이콘을 오른쪽 버튼으로 눌러 완전히 종료하세요. SoulseekQt를 다시 쓸 때는 autodig를 **끄기**로 끕니다.
+SoulseekQt는 창을 닫아도 작업 표시줄 오른쪽 아래(시계 옆 `^`)에 남아 있을 수 있습니다. 그 아이콘을 오른쪽 버튼으로 눌러 완전히 종료하세요. SoulseekQt를 다시 쓸 때는 DigInzia를 **끄기**로 끕니다.
 
 ## 5. 노래 찾아서 받기
 1. `아티스트 - 곡명`을 입력하고 Enter를 누릅니다. 여러 곡은 한 줄에 하나씩 붙여넣습니다.
@@ -60,14 +60,14 @@ SoulseekQt는 창을 닫아도 작업 표시줄 오른쪽 아래(시계 옆 `^`)
 ## 6. Rekordbox에 넣기
 처음 설정에서 자동 추가를 체크했을 때만 해당합니다.
 
-1. autodig에서 곡을 받습니다.
-2. **Rekordbox를 끕니다.** autodig는 켜 둡니다.
-3. autodig 위쪽에 **Rekordbox에 N곡 추가함**이 나올 때까지 잠깐 기다립니다.
-4. **Rekordbox를 다시 켭니다.** 플레이리스트의 `autodig` 폴더 안에 `26.12` 같은 월별 목록이 있습니다.
+1. DigInzia에서 곡을 받습니다.
+2. **Rekordbox를 끕니다.** DigInzia는 켜 둡니다.
+3. DigInzia 위쪽에 **Rekordbox에 N곡 추가함**이 나올 때까지 잠깐 기다립니다.
+4. **Rekordbox를 다시 켭니다.** 플레이리스트의 `DigInzia` 폴더 안에 `26.12` 같은 월별 목록이 있습니다.
 5. 새 곡은 BPM과 파형이 없습니다. 곡을 선택하고 **트랙 분석**을 실행하세요.
 
 - Rekordbox가 켜져 있으면 **Rekordbox를 끄면 N곡 추가**라고 나오며 기다립니다. 새로고침으로는 나타나지 않습니다.
-- autodig를 먼저 껐다면 다음에 켤 때, Rekordbox가 꺼져 있으면 추가됩니다.
+- DigInzia를 먼저 껐다면 다음에 켤 때, Rekordbox가 꺼져 있으면 추가됩니다.
 - 끄지 않고 바로 쓰려면 **폴더 열기**로 파일을 찾아 Rekordbox로 직접 끌어다 놓으세요.
 - 기존 곡, 큐, 플레이리스트는 바꾸지 않습니다. 추가하기 전에 매번 백업하고 최근 10개를 남깁니다.
 - OGG, OPUS, WMA, AAC 파일은 폴더에만 저장됩니다.
@@ -79,9 +79,9 @@ SoulseekQt는 창을 닫아도 작업 표시줄 오른쪽 아래(시계 옆 `^`)
 
 ### Soulseek에 접속되지 않을 때
 위쪽 표시가 **Soulseek 접속됨**이 아니면 순서대로 해 보세요.
-1. 30초쯤 기다립니다. **slskd 실행 중…** 이나 **로그인 중…** 은 켜지는 중입니다. (slskd는 autodig 안에 든 Soulseek 접속 프로그램입니다)
+1. 30초쯤 기다립니다. **slskd 실행 중…** 이나 **로그인 중…** 은 켜지는 중입니다. (slskd는 DigInzia 안에 든 Soulseek 접속 프로그램입니다)
 2. 같은 아이디를 쓰는 SoulseekQt를 시계 옆 `^`에서까지 완전히 종료합니다.
-3. autodig를 **끄기**로 끄고 다시 켭니다.
+3. DigInzia를 **끄기**로 끄고 다시 켭니다.
 4. **설정**에서 아이디와 비밀번호를 다시 입력합니다. SoulseekQt에서 그 계정으로 로그인되는지도 확인합니다(확인한 뒤 다시 끄세요).
 5. 그래도 안 되면 **설정**에서 새 아이디를 넣어 봅니다.
 
@@ -89,7 +89,7 @@ SoulseekQt는 창을 닫아도 작업 표시줄 오른쪽 아래(시계 옆 `^`)
 
 | 증상 | 해결 |
 |---|---|
-| **포트 막힘**이 보이고 결과가 적음 | 검색과 받기는 되지만 일부 결과가 빠집니다. 공유기 설정에서 **UPnP**를 켜고 autodig를 다시 켜세요. |
+| **포트 막힘**이 보이고 결과가 적음 | 검색과 받기는 되지만 일부 결과가 빠집니다. 공유기 설정에서 **UPnP**를 켜고 DigInzia를 다시 켜세요. |
 | **Soulseek 연결 프로그램이 바로 꺼졌어요** | 다른 slskd가 켜져 있습니다. 작업 관리자에서 `slskd`를 끝내고 다시 켜세요. |
 | 검색 결과가 없음 | 단어를 줄이거나 **더 오래 찾아보기**를 누르세요. SoulseekQt에도 없으면 올린 사람이 없는 곡입니다. |
 | **상대 대기열에서 기다리는 중**이 오래감 | 상대가 다른 사람에게 보내는 중입니다. 취소하고 **바로 받기 가능**이라고 적힌 파일을 고르세요. |
@@ -98,15 +98,15 @@ SoulseekQt는 창을 닫아도 작업 표시줄 오른쪽 아래(시계 옆 `^`)
 | 화면이 안 열림 | 주소창에 `http://127.0.0.1:5031`을 직접 입력하세요. |
 | **다른 프로그램이 5031 포트를 쓰고 있어요** | PC를 다시 시작한 뒤 켜 보세요. |
 
-해결되지 않으면 탐색기 주소창에 `%LOCALAPPDATA%\autodig`를 붙여넣고 `autodig.log`를 보내 주세요. **`config.toml`과 `slskd-data` 폴더는 보내지 마세요.** 비밀번호가 들어 있습니다.
+해결되지 않으면 탐색기 주소창에 `%LOCALAPPDATA%\diginzia`를 붙여넣고 `diginzia.log`를 보내 주세요. **`config.toml`과 `slskd-data` 폴더는 보내지 마세요.** 비밀번호가 들어 있습니다.
 
 ## 9. 업데이트와 삭제
-- **업데이트:** autodig를 **끄기**로 끄고, 새 `autodig.zip`을 풀어 기존 `autodig` 폴더에 덮어씁니다. 설정은 그대로 남습니다.
-- **삭제:** autodig를 끄고 `autodig` 폴더, 바탕화면 아이콘, `%LOCALAPPDATA%\autodig` 폴더를 지웁니다. 받은 음악은 지워지지 않습니다.
-- **Rekordbox 되돌리기:** Rekordbox와 autodig를 끄고, `%LOCALAPPDATA%\autodig\rekordbox-backup`에서 원하는 날짜 폴더의 파일을 `%APPDATA%\Pioneer\rekordbox`에 덮어씁니다. 그곳에 `master.db-wal`과 `master.db-shm`이 있으면 먼저 지웁니다. 백업한 뒤에 Rekordbox에서 바꾼 내용은 사라집니다.
+- **업데이트:** DigInzia를 **끄기**로 끄고, 새 `diginzia.zip`을 풀어 기존 `diginzia` 폴더에 덮어씁니다. 설정은 그대로 남습니다.
+- **삭제:** DigInzia를 끄고 `diginzia` 폴더, 바탕화면 아이콘, `%LOCALAPPDATA%\diginzia` 폴더를 지웁니다. 받은 음악은 지워지지 않습니다.
+- **Rekordbox 되돌리기:** Rekordbox와 DigInzia를 끄고, `%LOCALAPPDATA%\diginzia\rekordbox-backup`에서 원하는 날짜 폴더의 파일을 `%APPDATA%\Pioneer\rekordbox`에 덮어씁니다. 그곳에 `master.db-wal`과 `master.db-shm`이 있으면 먼저 지웁니다. 백업한 뒤에 Rekordbox에서 바꾼 내용은 사라집니다.
 
 ## 저작권과 라이선스
 - 받는 음원의 권리는 각자 확인하세요.
-- [slskd](https://github.com/slskd/slskd/tree/0.26.2)(AGPL-3.0)와 [mutagen](https://github.com/quodlibet/mutagen)(GPL-2.0 이상)이 들어 있습니다. 라이선스 파일과 autodig 소스는 zip 안에 있습니다.
+- [slskd](https://github.com/slskd/slskd/tree/0.26.2)(AGPL-3.0)와 [mutagen](https://github.com/quodlibet/mutagen)(GPL-2.0 이상)이 들어 있습니다. 라이선스 파일과 DigInzia 소스는 zip 안에 있습니다.
 
 소스로 실행하거나 새 버전을 만드는 방법은 [docs/개발.md](docs/개발.md)에 있습니다.

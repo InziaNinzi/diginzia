@@ -62,7 +62,7 @@ def find_service(description: str, base: str) -> tuple[str, str] | None:
 
 
 class PortMapper:
-    def __init__(self, port: int, name: str = "autodig slskd"):
+    def __init__(self, port: int, name: str = "DigInzia slskd"):
         self.port, self.name = port, name
         self.control: tuple[str, str] | None = None
         self.local_ip = ""

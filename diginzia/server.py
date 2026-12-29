@@ -99,7 +99,7 @@ class Manager:
                 if not started and not self.exit and SLSKD_EXE.exists():
                     started = True
                     self.slskd_state["message"] = "slskd 실행 중…"
-                    extra = ["--no-connect"] if os.environ.get("AUTODIG_NO_CONNECT") else []  # 시험용
+                    extra = ["--no-connect"] if os.environ.get("DIGINZIA_NO_CONNECT") else []  # 시험용
                     proc = subprocess.Popen([str(SLSKD_EXE), "--app-dir", str(SLSKD_DIR), *extra],
                                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             time.sleep(3)
@@ -359,7 +359,7 @@ def make_handler(mgr: Manager):
                     mgr.seen = time.time()
                     return self._json(mgr.state())
                 if u.path == "/favicon.ico":
-                    return self._file(WEB / "autodig.ico")
+                    return self._file(WEB / "diginzia.ico")
                 if u.path == "/api/library":
                     return self._json(mgr.library())
                 if u.path == "/preview":
@@ -447,7 +447,7 @@ def _on_console_close(fn):
 
 
 def already_running(url: str) -> bool:
-    """같은 주소에 autodig 가 이미 떠 있는지. Windows 는 같은 포트를 두 번 열어도 막지 않는다."""
+    """같은 주소에 DigInzia 가 이미 떠 있는지. Windows 는 같은 포트를 두 번 열어도 막지 않는다."""
     try:
         with urllib.request.urlopen(url + "/api/state", timeout=3) as r:
             return "jobs" in json.load(r)
@@ -499,7 +499,7 @@ def serve_setup(home: Path, port: int, open_browser: bool = True, idle_sec: floa
                     return self._json({"error": "not found"}, 404)
                 setup.save(home, port, b.get("username", ""), b.get("password", ""), b.get("music", ""), bool(b.get("rekordbox")))
                 if b.get("shortcut") and pipeline.FROZEN:
-                    setup.make_shortcut(pipeline.APP / "autodig.exe")
+                    setup.make_shortcut(pipeline.APP / "diginzia.exe")
             except (ValueError, OSError) as e:
                 return self._json({"error": str(e)}, 400)
             result["saved"] = True
@@ -519,7 +519,7 @@ def serve(cfg: dict, port: int = 5031, open_browser: bool = True, idle_sec: floa
     """idle_sec: 창 없이 켠 경우. 화면에서 끌 수 있고, 오래 쓰지 않으면 스스로 끈다. 끈 이유를 반환."""
     url = f"http://127.0.0.1:{port}"
     if already_running(url):
-        print(f"autodig 가 이미 켜져 있어요: {url}")
+        print(f"DigInzia 가 이미 켜져 있어요: {url}")
         if open_browser:
             webbrowser.open(url)
         return None
@@ -532,7 +532,7 @@ def serve(cfg: dict, port: int = 5031, open_browser: bool = True, idle_sec: floa
     httpd.RequestHandlerClass = make_handler(mgr)
     if idle_sec:
         _stop_when(httpd, lambda: mgr.idle(idle_sec))
-    print(f"autodig 화면: {url}  (끄려면 이 창을 닫거나 Ctrl+C)")
+    print(f"DigInzia 화면: {url}  (끄려면 이 창을 닫거나 Ctrl+C)")
     if open_browser:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
     _on_console_close(mgr.port.close)

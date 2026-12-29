@@ -3,9 +3,9 @@ from pathlib import Path
 
 import pytest
 
-from autodig import organize, pipeline, scoring, slskd_client
-from autodig.server import Manager
-from autodig.slskd_client import Cancelled, Slskd, SlskdBusy, SlskdError
+from diginzia import organize, pipeline, scoring, slskd_client
+from diginzia.server import Manager
+from diginzia.slskd_client import Cancelled, Slskd, SlskdBusy, SlskdError
 
 
 def cand(user, name="Artist - Song.mp3"):
@@ -278,7 +278,7 @@ def test_failed_pick_does_not_take_another_file(env, monkeypatch):
 
 
 def test_preview_is_reused_and_removed(env, monkeypatch, tmp_path):
-    from autodig import server
+    from diginzia import server
     monkeypatch.setattr(server, "PREVIEW_DIR", tmp_path / "preview")
     monkeypatch.setattr(organize, "inspect", lambda p: {"broken": False, "artist": None, "title": None})
     cfg, dl, lib, _ = env
@@ -299,7 +299,7 @@ def test_preview_is_reused_and_removed(env, monkeypatch, tmp_path):
 
 
 def test_new_preview_stops_the_loading_one(env, monkeypatch, tmp_path):
-    from autodig import server
+    from diginzia import server
     monkeypatch.setattr(server, "PREVIEW_DIR", tmp_path / "preview")
     api = FakeApi(env[1], block=True)
     mgr = manager(env, monkeypatch, api)
@@ -337,7 +337,7 @@ def test_apostrophe_becomes_space():
 
 
 def test_rekordbox_waits_then_adds_once(env, monkeypatch):
-    from autodig import rekordbox_db
+    from diginzia import rekordbox_db
     cfg, dl, lib, _ = env
     mgr = manager(env, monkeypatch, FakeApi(dl))
     song = lib / "26.12" / "A - B.mp3"
@@ -355,7 +355,7 @@ def test_rekordbox_waits_then_adds_once(env, monkeypatch):
 
 
 def test_rekordbox_failure_keeps_song_pending(env, monkeypatch):
-    from autodig import rekordbox_db
+    from diginzia import rekordbox_db
     mgr = manager(env, monkeypatch, FakeApi(env[1]))
     song = env[2] / "25.07" / "A.mp3"
     song.write_bytes(b"x")
@@ -373,7 +373,7 @@ def test_rekordbox_failure_keeps_song_pending(env, monkeypatch):
 def test_second_start_opens_the_running_screen(env, monkeypatch):
     import threading
     from http.server import ThreadingHTTPServer
-    from autodig import server
+    from diginzia import server
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler(manager(env, monkeypatch, FakeApi(env[1]))))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     port, opened = httpd.server_address[1], []

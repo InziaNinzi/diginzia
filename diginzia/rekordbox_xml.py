@@ -65,12 +65,12 @@ def build(root: Path, out: Path, history: Path | None = None) -> int:
             if p.exists():
                 recent.append(p)
         if recent:
-            recent_node = ET.Element("NODE", Name="autodig 최근", Type="1", KeyType="0", Entries=str(len(recent)))
+            recent_node = ET.Element("NODE", Name="DigInzia 최근", Type="1", KeyType="0", Entries=str(len(recent)))
             for p in recent:
                 ET.SubElement(recent_node, "TRACK", Key=str(tid(p)))
 
     dj = ET.Element("DJ_PLAYLISTS", Version="1.0.0")
-    ET.SubElement(dj, "PRODUCT", Name="slsk-autodig", Version="1.0", Company="")
+    ET.SubElement(dj, "PRODUCT", Name="DigInzia", Version="1.0", Company="")
     coll = ET.SubElement(dj, "COLLECTION", Entries=str(len(tracks)))
     for p, i in tracks.items():
         added = time.strftime("%Y-%m-%d", time.localtime(p.stat().st_mtime))

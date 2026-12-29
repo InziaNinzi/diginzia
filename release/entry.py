@@ -1,3 +1,3 @@
-from autodig.app import main
+from diginzia.app import main
 
 main()

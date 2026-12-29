@@ -1,4 +1,4 @@
-# 빌드 프롬프트: slsk-autodig
+# 빌드 프롬프트: DigInzia
 
 > 이 문서는 사용자 요청을 정리해 만든 "구현용 프롬프트"이고, 이 프로젝트의 코드는 이 프롬프트를 그대로 따라 작성됐다.
 
@@ -15,7 +15,7 @@
 
 ## 목표
 ```
-autodig get "Reform (IT) - Sick Bounce" -g techno
+diginzia get "Reform (IT) - Sick Bounce" -g techno
 ```
 한 줄로 2~5단계를 끝낸다. 여러 곡은 텍스트 파일로 일괄 처리한다.
 
@@ -50,7 +50,7 @@ autodig get "Reform (IT) - Sick Bounce" -g techno
 - `history.jsonl` 에 쿼리·선택 파일·점수·최종 경로 기록.
 ### 7. Rekordbox XML (`rekordbox_xml.py`)
 - `library_root` 전체를 스캔해 COLLECTION + 폴더 구조와 같은 PLAYLISTS(노드)를 생성. 각 플레이리스트는 파일 수정시각 오름차순.
-- 추가로 `autodig 최근` 플레이리스트: 이 도구로 받은 곡을 받은 순서대로.
+- 추가로 `DigInzia 최근` 플레이리스트: 이 도구로 받은 곡을 받은 순서대로.
 ### 8. CLI (`cli.py`)
 - `get "<query>" -g <genre> [--auto]`
 - `batch <file.txt>` — 줄 형식: `genre | Artist - Title` (`#` 주석 허용)
@@ -60,4 +60,4 @@ autodig get "Reform (IT) - Sick Bounce" -g techno
 
 ## 완료 기준
 - slskd 없이도 점수화·장르 매칭·정리·XML 생성이 단위 테스트로 검증된다.
-- 실제 다운로드는 slskd 실행 + 계정 입력 후 `autodig check` → `autodig get` 으로 확인한다.
+- 실제 다운로드는 slskd 실행 + 계정 입력 후 `diginzia check` → `diginzia get` 으로 확인한다.

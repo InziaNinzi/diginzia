@@ -1,4 +1,4 @@
-"""autodig — Soulseek(slskd) 검색 → 최적 후보 선택 → 다운로드 → 검증 → 월별 폴더 정리 → rekordbox.xml."""
+"""DigInzia — Soulseek(slskd) 검색 → 최적 후보 선택 → 다운로드 → 검증 → 월별 폴더 정리 → rekordbox.xml."""
 from __future__ import annotations
 
 import argparse
@@ -88,7 +88,7 @@ def parse_batch(path: Path) -> list[str]:
 
 def main(argv=None):
     sys.stdout.reconfigure(encoding="utf-8")
-    p = argparse.ArgumentParser(prog="autodig")
+    p = argparse.ArgumentParser(prog="diginzia")
     p.add_argument("--config", type=Path, default=HOME / "config.toml")
     sub = p.add_subparsers(dest="cmd", required=True)
     g = sub.add_parser("get", help="곡 하나 받기")

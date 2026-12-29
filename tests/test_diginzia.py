@@ -5,7 +5,7 @@ from xml.etree import ElementTree as ET
 
 import pytest
 
-from autodig import cli, organize, rekordbox_xml, scoring
+from diginzia import cli, organize, rekordbox_xml, scoring
 
 
 def resp(user, files, free=True, queue=0, speed=2_000_000):

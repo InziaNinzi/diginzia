@@ -2,10 +2,10 @@
 
 [slskd]
 url = "http://127.0.0.1:5030"
-# slskd.yml 의 web.authentication.api_keys.autodig.key 와 같은 값
+# slskd.yml 의 web.authentication.api_keys.diginzia.key 와 같은 값
 api_key = "PUT-YOUR-API-KEY-HERE"
 # slskd 가 완료된 파일을 저장하는 폴더 (slskd.yml 의 directories.downloads)
-downloads_dir = "C:/Users/kimhy/slsk-autodig/slskd-data/downloads"
+downloads_dir = "C:/diginzia/slskd-data/downloads"
 search_timeout_sec = 15
 # slskd 가 다른 사용자의 연결을 받는 포트. 켜져 있는 동안 공유기에 UPnP 로 연다.
 listen_port = 50300
@@ -18,8 +18,8 @@ auto_threshold = 80           # 이 점수 이상이면 묻지 않고 자동 선
 max_attempts = 3              # 다운로드 실패 시 다음 후보로 넘어가는 횟수
 
 [library]
-root = "C:/Users/kimhy/Music/Music"
-rekordbox_xml = "C:/Users/kimhy/Music/Music/autodig_rekordbox.xml"
+root = "C:/Music"
+rekordbox_xml = "C:/Music/diginzia_rekordbox.xml"
 
 [rekordbox]
 auto_add = true               # 받은 곡을 Rekordbox 에 자동으로 추가 (Rekordbox 가 꺼져 있을 때)

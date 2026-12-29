@@ -22,8 +22,8 @@ from .slskd_client import Cancelled, Slskd, SlskdError
 FROZEN = getattr(sys, "frozen", False)   # 배포용 exe 로 실행 중
 APP = Path(sys.executable).parent if FROZEN else Path(__file__).resolve().parent.parent  # 프로그램 파일
 # 설정과 기록. exe 는 프로그램 폴더를 바꿔도 남도록 사용자 폴더에 둔다
-HOME = (Path(os.environ["AUTODIG_HOME"]) if os.environ.get("AUTODIG_HOME")
-        else Path(os.environ.get("LOCALAPPDATA", Path.home())) / "autodig" if FROZEN else APP)
+HOME = (Path(os.environ["DIGINZIA_HOME"]) if os.environ.get("DIGINZIA_HOME")
+        else Path(os.environ.get("LOCALAPPDATA", Path.home())) / "diginzia" if FROZEN else APP)
 HISTORY = HOME / "history.jsonl"
 _hist_lock = threading.Lock()
 
@@ -196,7 +196,7 @@ def _fetch(job: Job, cfg: dict, api: Slskd, i: int, notify: Callable) -> Path | 
             job.progress, job.message = p.progress, p.message
             notify(job)
         if p.path and p.path.exists():
-            src = dl_dir / f"autodig-{job.id}" / c.basename
+            src = dl_dir / f"diginzia-{job.id}" / c.basename
             src.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(p.path, src)  # 재생 중이면 옮길 수 없어 복사한다
             return src

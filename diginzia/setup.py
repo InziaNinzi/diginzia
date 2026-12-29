@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import rekordbox_db
 
-MARK = "# autodig 가 만든 설정. 화면의 '설정' 에서 바꾸면 새로 쓴다."
+MARK = "# DigInzia 가 만든 설정. 화면의 '설정' 에서 바꾸면 새로 쓴다."
 
 
 def managed(config: Path) -> bool:
@@ -32,7 +32,7 @@ def _account(yml: Path) -> dict:
 
 def current(home: Path) -> dict:
     """설정 화면에 미리 채울 값. 비밀번호는 보내지 않는다."""
-    got = {"username": "", "music": str(Path.home() / "Music" / "autodig"), "rekordbox": False}
+    got = {"username": "", "music": str(Path.home() / "Music" / "DigInzia"), "rekordbox": False}
     if managed(home / "config.toml"):
         cfg = tomllib.loads((home / "config.toml").read_text(encoding="utf-8"))
         got.update(music=cfg["library"]["root"], rekordbox=cfg["rekordbox"]["auto_add"],
@@ -57,7 +57,7 @@ def save(home: Path, port: int, username: str, password: str, music: str, rekord
         raise ValueError("음악 폴더는 C:\\ 로 시작하는 전체 경로로 적어 주세요.")
     try:
         root.mkdir(parents=True, exist_ok=True)
-        probe = root / ".autodig-test"
+        probe = root / ".diginzia-test"
         probe.write_bytes(b"")
         probe.unlink()
     except OSError as e:
@@ -79,7 +79,7 @@ web:
   authentication:
     disabled: false
     api_keys:
-      autodig:
+      diginzia:
         key: {key}
         role: readwrite
         cidr: 127.0.0.1/32,::1/128
@@ -106,11 +106,11 @@ max_attempts = 3
 
 [library]
 root = {q(root)}
-rekordbox_xml = {q(root / "autodig_rekordbox.xml")}
+rekordbox_xml = {q(root / "diginzia_rekordbox.xml")}
 
 [rekordbox]
 auto_add = {"true" if rekordbox and has_rekordbox() else "false"}
-playlist_folder = "autodig"
+playlist_folder = "DigInzia"
 """, encoding="utf-8")
 
 
@@ -132,5 +132,5 @@ def pick_folder() -> str:
 
 def make_shortcut(exe: Path):
     _powershell("$d=[Environment]::GetFolderPath('Desktop');"
-                "$l=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $d 'autodig.lnk'));"
+                "$l=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $d 'DigInzia.lnk'));"
                 "$l.TargetPath=$env:AD_0;$l.WorkingDirectory=$env:AD_1;$l.Save()", str(exe), str(exe.parent))

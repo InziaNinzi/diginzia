@@ -7,17 +7,17 @@ soulseek:
 web:
   port: 5030
   https:
-    disabled: true   # slskd HTTPS defaults to 5031, the autodig page port
+    disabled: true   # slskd HTTPS defaults to 5031, the diginzia page port
   authentication:
     disabled: false
     api_keys:
-      autodig:
+      diginzia:
         key: PUT-A-RANDOM-KEY-32-CHARS-OR-MORE   # config.toml 의 api_key 와 동일하게
         role: readwrite
         cidr: 127.0.0.1/32,::1/128
 directories:
-  downloads: C:\Users\kimhy\slsk-autodig\slskd-data\downloads
-  incomplete: C:\Users\kimhy\slsk-autodig\slskd-data\incomplete
+  downloads: C:\diginzia\slskd-data\downloads
+  incomplete: C:\diginzia\slskd-data\incomplete
 shares:
   # 공유 폴더가 없으면 일부 유저가 다운로드를 거부합니다. 공유해도 되는 폴더만 넣으세요.
   directories: []

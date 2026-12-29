@@ -7,7 +7,7 @@ import tomllib
 import pytest
 import requests
 
-from autodig import server, setup
+from diginzia import server, setup
 
 
 def test_saved_settings_survive_odd_characters(tmp_path, monkeypatch):

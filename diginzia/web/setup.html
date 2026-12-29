@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>autodig 설정</title>
+<title>DigInzia 설정</title>
 <style>
   :root { --bg:#0e0f12; --panel:#16181d; --panel2:#1d2027; --line:#2a2e37; --text:#e8eaef; --dim:#8b91a0; --accent:#ff5a36; --bad:#ff5d6c; }
   [hidden] { display: none !important; }
@@ -28,12 +28,12 @@
 </head>
 <body>
 <main>
-  <h1>auto<b>dig</b></h1>
+  <h1>Dig<b>Inzia</b></h1>
   <p id="intro">한 번만 입력하면 다음부터는 바로 켜집니다.</p>
   <form id="f">
     <label class="f">Soulseek 아이디
       <input id="username" autocomplete="off" spellcheck="false" required>
-      <small>쓰던 아이디를 넣으면 autodig를 켠 동안 SoulseekQt는 꺼야 합니다. 둘 다 켜 두려면 새 아이디를 적으세요. 처음 쓰는 이름은 Soulseek가 새 계정으로 만들어 줍니다.</small>
+      <small>쓰던 아이디를 넣으면 DigInzia를 켠 동안 SoulseekQt는 꺼야 합니다. 둘 다 켜 두려면 새 아이디를 적으세요. 처음 쓰는 이름은 Soulseek가 새 계정으로 만들어 줍니다.</small>
     </label>
     <label class="f">비밀번호
       <input id="password" type="password" autocomplete="new-password">
@@ -45,7 +45,7 @@
     </label>
     <label class="c" id="rbrow" hidden><input type="checkbox" id="rekordbox">
       <span>Rekordbox에도 자동으로 추가
-      <small>Rekordbox가 꺼져 있을 때 autodig 폴더의 월별 플레이리스트에 넣습니다. Rekordbox 라이브러리 파일을 직접 고치며, 매번 먼저 백업합니다.</small></span></label>
+      <small>Rekordbox가 꺼져 있을 때 DigInzia 폴더의 월별 플레이리스트에 넣습니다. Rekordbox 라이브러리 파일을 직접 고치며, 매번 먼저 백업합니다.</small></span></label>
     <label class="c" id="scrow"><input type="checkbox" id="shortcut" checked><span>바탕화면에 아이콘 만들기</span></label>
     <div id="err" role="alert"></div>
     <button class="go" id="go">시작하기</button>
@@ -86,7 +86,7 @@ $("#f").onsubmit = async e => {
     await new Promise(r => setTimeout(r, 500));
     try { if (!(await api("/api/state")).setup) { location.replace("/"); return; } } catch {}
   }
-  $("#err").textContent = "켜지지 않았어요. autodig를 다시 실행해 주세요.";
+  $("#err").textContent = "켜지지 않았어요. DigInzia를 다시 실행해 주세요.";
 };
 </script>
 </body>

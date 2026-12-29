@@ -2,9 +2,9 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "autodig",
+      "name": "diginzia",
       "runtimeExecutable": "C:\\Users\\kimhy\\slsk-autodig\\.venv\\Scripts\\python.exe",
-      "runtimeArgs": ["-u", "-m", "autodig", "ui", "--no-browser"],
+      "runtimeArgs": ["-u", "-m", "diginzia", "ui", "--no-browser"],
       "port": 5031,
       "url": "http://127.0.0.1:5031"
     }

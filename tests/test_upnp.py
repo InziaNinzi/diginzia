@@ -1,6 +1,6 @@
 import pytest
 
-from autodig.upnp import PortMapper, UpnpError, find_service
+from diginzia.upnp import PortMapper, UpnpError, find_service
 
 DESC = """<root xmlns="urn:schemas-upnp-org:device-1-0"><device><serviceList>
 <service><serviceType>urn:schemas-upnp-org:service:Layer3Forwarding:1</serviceType><controlURL>/l3</controlURL></service>
