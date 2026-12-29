@@ -2,7 +2,7 @@
 
 Soulseek(slskd)에서 곡을 찾아 받고, 월별 폴더(`26.12`)에 정리하고, rekordbox.xml을 만드는 개인용 Windows 도구. 다른 프로젝트와 관련 없는 독립 프로젝트다.
 
-- 현황과 할 일: `ROADMAP.md` (기능을 끝내면 갱신). 사용법: `README.md`. 최초 명세: `PROMPT.md`.
+- 현황과 할 일: `ROADMAP.md` (기능을 끝내면 갱신). 받은 사람용 사용법: `README.md` (화면 문구가 바뀌면 함께 고침). 개발과 배포: `docs/개발.md`. 최초 명세: `PROMPT.md`.
 - 테스트: `.\.venv\Scripts\python -m pytest -q`
 - 화면 실행: `.\autodig-ui.cmd` → http://127.0.0.1:5031 (slskd는 5030)
 
